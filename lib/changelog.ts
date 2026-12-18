@@ -6,6 +6,11 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.6.2",
+    date: "2026-12-19",
+    changes: ["알림 화면 아래에 이 기기가 등록됐는지와 앱 버전 표시", "절전 중인 휴대폰에도 알림을 바로 전달"],
+  },
+  {
     version: "1.6.1",
     date: "2026-12-19",
     changes: [

@@ -19,7 +19,7 @@ export async function notifyUsers(ledgerId: string, userIds: string[], payload: 
   try { webpush.setVapidDetails('mailto:admin@example.com', process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY); } catch (error) { console.error('push: invalid VAPID settings', (error as Error).message); return { attempted: 0, failed: 1, expired: 0 }; }
   const results = await Promise.all(data.map(async subscription => {
     try {
-      await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload));
+      await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload), { urgency: 'high' }); // 절전 중인 휴대폰에도 바로 전달
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
       console.error('push failed', new URL(subscription.endpoint).hostname, status ?? (error as Error).message);

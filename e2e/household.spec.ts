@@ -215,6 +215,7 @@ test("알림을 허용하지 않으면 이유를 보여 주고 다시 누를 수
   await toggle.click();
   await expect(page.getByText(/알림이 아직 허용되지 않았어요.*오류 PERM/)).toBeVisible();
   await expect(toggle).toBeEnabled();
+  await expect(page.getByText(/상태: 이 기기는 등록 안 됨/)).toBeVisible();
 });
 
 test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ page, context, baseURL }) => {

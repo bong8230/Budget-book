@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { currentEndpoint, isPushRegistered, PushError, registerPush, rememberPushOff, unregisterPush, waitForPush, withTimeout } from "@/lib/push/client";
-import { sendTestPushAction } from "./test-action";
+import { appVersion } from "@/lib/changelog";
+import { reportPushAction, sendTestPushAction } from "./test-action";
 
 type Status = "loading" | "unsupported" | "needs-install" | "denied" | "off" | "on";
 type Busy = "on" | "off" | "test" | null;
@@ -34,6 +35,19 @@ async function readStatus(): Promise<Status> {
   return registered === false ? "off" : "on";
 }
 
+function report(code: string) {
+  reportPushAction(code).catch(() => {});
+}
+
+const STATUS_TEXT: Record<Status, string> = {
+  loading: "확인 중",
+  unsupported: "이 브라우저는 지원 안 함",
+  "needs-install": "홈 화면에 추가 필요",
+  denied: "알림 차단됨",
+  off: "이 기기는 등록 안 됨",
+  on: "이 기기 등록됨",
+};
+
 export function PushToggle({ ledgerId }: { ledgerId: string }) {
   const [status, setStatus] = useState<Status>("loading");
   const [busy, setBusy] = useState<Busy>(null);
@@ -41,7 +55,11 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
 
   useEffect(() => {
     let alive = true;
-    const read = () => readStatus().then((next) => alive && setStatus(next));
+    const read = () => readStatus().then((next) => {
+        if (!alive) return;
+        setStatus(next);
+        report(`open:${next}`);
+      });
     read();
     // 휴대폰 설정에서 권한을 바꾸고 돌아오면 바로 반영한다
     const onVisible = () => {
@@ -68,6 +86,7 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
       await work();
     } catch (e) {
       const known = e instanceof PushError;
+      report(`${kind}:${known ? e.code : ((e as Error)?.name ?? "?")}`);
       setMessage({ ok: false, text: known ? `${e.message} (오류 ${e.code})` : "알림 설정을 바꾸지 못했어요. 다시 시도해주세요." });
     } finally {
       setBusy(null);
@@ -84,6 +103,7 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
     );
     if (permission === "denied") {
       setStatus("denied");
+      report("on:PERM-DENIED");
       return false;
     }
     if (permission !== "granted") throw new PushError(`알림이 아직 허용되지 않았어요. 다시 눌러 ‘허용’을 선택해주세요. 창이 뜨지 않으면 직접 허용해주세요. ${allowGuide()}`, "PERM");
@@ -114,8 +134,10 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
         const result = await withTimeout(sendTestPushAction(endpoint, id), 20_000, new PushError("", "SEND")).catch(() => "failed" as const);
         if (result === "failed") throw new PushError("서버에서 알림을 보내지 못했어요. 잠시 후 다시 시도해주세요.", "SEND");
         if (result === "sent") {
+          const arrived = await arrival;
+          report(arrived ? "test:OK" : "test:ARRIVE");
           setMessage(
-            (await arrival)
+            arrived
               ? { ok: true, text: `이 기기에 도착했어요. 화면에 뜨지 않았다면 휴대폰 설정에서 이 앱의 알림과 방해 금지 모드를 확인해주세요.` }
               : { ok: false, text: "보냈지만 아직 이 기기에 도착하지 않았어요. 인터넷 연결과 절전 모드를 확인하고 다시 시도해주세요. (오류 ARRIVE)" },
           );
@@ -167,6 +189,9 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
       <div role="status" className="text-sm">
         {progress ? <p className="text-muted">{progress}</p> : message && <p className={message.ok ? "text-muted" : "text-expense"}>{message.text}</p>}
       </div>
+      <p className="text-xs text-muted">
+        상태: {STATUS_TEXT[status]} (앱 {appVersion})
+      </p>
     </div>
   );
 }
