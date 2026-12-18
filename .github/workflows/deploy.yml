@@ -1,0 +1,65 @@
+# main 에 푸시하면 테스트하고, 통과하면 배포하고, 결과를 앱 푸시로 알린다.
+# 로그인이 필요한 e2e 는 운영 DB 관리자 키가 필요해 여기서 돌리지 않는다 (로컬에서 npm run e2e).
+name: deploy
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  SITE: https://budget-book-flame.vercel.app
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::VERCEL_TOKEN secret is missing"; exit 1; fi
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+      - name: Check the live site
+        # 리다이렉트도 실패로 보도록 200만 통과시킨다
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl --silent --max-time 20 --output /dev/null --write-out '%{http_code}' "$SITE/login" || true)
+            [ "$code" = 200 ] && exit 0
+            sleep 5
+          done
+          echo "::error::$SITE/login returned $code"; exit 1
+
+  # 별도 job 이라 deploy 가 시간 초과로 끝나도 알림이 간다
+  notify:
+    needs: deploy
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send push notification
+        env:
+          SECRET: ${{ secrets.DEPLOY_NOTIFY_SECRET }}
+          STATUS: ${{ needs.deploy.result == 'success' && 'success' || 'failure' }}
+        run: |
+          code=$(curl --silent --max-time 30 --output /dev/null --write-out '%{http_code}' -X POST "$SITE/api/deploy-notify" \
+            -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
+            --data "{\"status\":\"$STATUS\"}" || true)
+          [ "$code" = 200 ] || { echo "::error::deploy-notify returned $code"; exit 1; }

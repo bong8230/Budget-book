@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
-import { formatSigned, todayIso } from "@/components/format";
+import { dayUrl, formatSigned, todayIso } from "@/components/format";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -53,11 +53,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function str(formData: FormData, key: string, max = 200) {
   return String(formData.get(key) ?? "").trim().slice(0, max);
-}
-
-/** 그 날짜가 선택된 달력 */
-function dayUrl(day: string) {
-  return `/transactions?month=${day.slice(0, 7)}&day=${day}`;
 }
 
 function optionalId(formData: FormData, key: string): string | null {

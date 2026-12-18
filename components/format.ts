@@ -30,6 +30,11 @@ export function isMonthKey(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
+/** 그 날짜가 선택된 내역 달력 */
+export function dayUrl(isoDate: string): string {
+  return `/transactions?month=${isoDate.slice(0, 7)}&day=${isoDate}`;
+}
+
 export function monthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
   return `${y}년 ${m}월`;

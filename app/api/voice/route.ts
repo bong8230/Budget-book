@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { todayIso } from '@/components/format';
+import { dayUrl, todayIso } from '@/components/format';
 import { addTransaction, listCategories, listMembers, listPaymentMethods, listRules, merchantCategoryHistory } from '@/lib/db/queries';
 import { notifyUsers } from '@/lib/push/notify';
 import { guessCategory } from '@/lib/voice/category';
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   const message = `${parsed.merchant ? parsed.merchant + ' ' : ''}${amount}원 ${parsed.type === 'income' ? '수입' : '지출'}로 추가했어요`;
   const others = members.data.filter(m => m.user_id !== owner_id).map(m => m.user_id);
   try {
-    await notifyUsers(ledger_id, others, { title: '가족이 거래를 추가했어요', body: message, url: '/transactions' });
+    await notifyUsers(ledger_id, others, { title: '가족이 거래를 추가했어요', body: message, url: dayUrl(parsed.occurredOn) });
   } catch { /* The transaction is already saved. */ }
   return NextResponse.json({ ok: true, message });
 }

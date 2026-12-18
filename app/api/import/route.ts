@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { dayUrl } from '@/components/format';
 import { parseNotification } from '@/lib/import/parse';
 import { importHash } from '@/lib/import/dedupe';
 import { notifyUsers } from '@/lib/push/notify';
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     const { data: members } = await db.from('ledger_members').select('user_id,display_name').eq('ledger_id', device.ledger_id);
     const name = members?.find(m => m.user_id === device.owner_id)?.display_name ?? '가족';
     const others = (members ?? []).filter(m => m.user_id !== device.owner_id).map(m => m.user_id);
-    try { await notifyUsers(device.ledger_id, others, { title: `${name}님이 내역을 입력했어요`, body: `${parsed.amount?.toLocaleString('ko-KR') ?? ''}원${parsed.merchant ? ` · ${parsed.merchant}` : ''}`, url: '/transactions' }); } catch { /* Import remains saved even when push delivery fails. */ }
+    try { await notifyUsers(device.ledger_id, others, { title: `${name}님이 내역을 입력했어요`, body: `${parsed.amount?.toLocaleString('ko-KR') ?? ''}원${parsed.merchant ? ` · ${parsed.merchant}` : ''}`, url: parsed.occurred_on ? dayUrl(parsed.occurred_on) : '/transactions' }); } catch { /* Import remains saved even when push delivery fails. */ }
   }
   if (status !== 'pending') return NextResponse.json({ status }, { status: 201 });
   const { count } = await db.from('imports').select('id', { count: 'exact', head: true }).eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('status', 'pending');

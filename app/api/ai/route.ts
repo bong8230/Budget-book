@@ -16,6 +16,7 @@ import type { Category, PaymentMethod, Transaction } from "@/lib/db/types";
 import { capKrw, costKrw } from "@/lib/ai/cost";
 import { askAssistant, type ChatTurn, type Meter } from "@/lib/ai/assistant";
 import { notifyLedger } from "@/lib/push/notify";
+import { dayUrl } from "@/components/format";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -185,7 +186,8 @@ export async function POST(request: Request) {
           result.added.length > 1
             ? `${result.added.length}건 추가`
             : `${first.type === "income" ? "+" : first.type === "expense" ? "-" : ""}${first.amount.toLocaleString("ko-KR")}원${first.memo ? ` · ${first.memo}` : ""}`,
-        url: `/transactions?month=${first.occurredOn.slice(0, 7)}`,
+        // 여러 건은 날짜가 섞일 수 있어 목록으로 연다
+        url: result.added.length > 1 ? `/transactions?month=${first.occurredOn.slice(0, 7)}&view=list` : dayUrl(first.occurredOn),
       }).catch(() => {}),
     );
   }
