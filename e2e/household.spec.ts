@@ -267,6 +267,9 @@ test("확인 대기에서 수정 후 등록할 때 시간을 바꿀 수 있다",
   await signIn(context, alice, baseURL!);
   await sendImport(page, `신한카드 승인 1원 ${md} 18:20 E2E시간가게`);
   await page.goto("/inbox");
+  await page.goto("/");
+  await page.getByRole("link", { name: "확인 대기 1건" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
   const card = page.getByRole("listitem").filter({ hasText: "E2E시간가게" });
   await expect(card).toContainText("18:20");
   await card.getByRole("link", { name: "수정 후 등록" }).click();
@@ -328,6 +331,8 @@ test("리포트가 차트와 표로 보인다", async ({ page, context, baseURL 
   await page.getByText("표로 보기").click();
   await expect(page.getByRole("table")).toContainText("20,800원");
   await expect(page.getByLabel("카테고리별 지출")).toContainText("식비");
+  await page.getByRole("radio", { name: "결제수단" }).click();
+  await expect(page.getByLabel("결제수단별 지출")).toContainText("신한카드");
   // 지난달로 넘겨 볼 수 있고, 다음 달로는 이번 달까지만 간다
   await expect(page.getByRole("link", { name: "다음 달" })).toHaveCount(0);
   await page.getByRole("link", { name: "이전 달" }).click();

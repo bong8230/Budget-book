@@ -136,11 +136,11 @@ export function MonthlyBars({ data }: { data: MonthTotal[] }) {
 /** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
 export type CategoryShare = { name: string; amount: number; change: number | null };
 
-export function CategoryBars({ data, total, emptyText }: { data: CategoryShare[]; total: number; emptyText: string }) {
+export function CategoryBars({ label, data, total, emptyText }: { label: string; data: CategoryShare[]; total: number; emptyText: string }) {
   if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
   const top = data[0].amount;
   return (
-    <ul className="divide-y divide-line" aria-label="카테고리별 지출">
+    <ul className="divide-y divide-line" aria-label={label}>
       {data.map((c) => (
         <li key={c.name} className="tabular py-3 first:pt-0 last:pb-0">
           <div className="flex justify-between text-[15px]">

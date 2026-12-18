@@ -33,9 +33,25 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-4">
-      <header className="flex items-baseline justify-between px-1">
-        <h1 className="text-lg font-bold">{ledger.name}</h1>
-        <span className="text-sm text-muted">{monthLabel(month)}</span>
+      <header className="flex items-center justify-between gap-3 px-1">
+        <div className="min-w-0">
+          <h1 className="truncate text-lg font-bold">{ledger.name}</h1>
+          <p className="text-sm text-muted">{monthLabel(month)}</p>
+        </div>
+        <Link
+          href="/inbox"
+          aria-label={pendingCount > 0 ? `확인 대기 ${pendingCount}건` : "확인 대기"}
+          className="relative -mr-2 grid size-11 shrink-0 place-items-center rounded-full active:bg-surface-2"
+        >
+          <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5M10 19.5a2.2 2.2 0 0 0 4 0" />
+          </svg>
+          {pendingCount > 0 && (
+            <span aria-hidden className="tabular absolute top-1 right-0.5 min-w-[1.125rem] rounded-full bg-expense px-1 text-center text-[11px] leading-[1.125rem] font-semibold text-white">
+              {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
+          )}
+        </Link>
       </header>
 
       <BudgetGauge limit={budget ? Number(budget.amount) : null} spent={expense} income={income} reserved={reserved} daysLeft={progress.left} elapsed={progress.elapsed / progress.total} />
@@ -43,18 +59,6 @@ export default async function HomePage() {
       <section aria-label="말로 추가">
         <VoiceAdd />
       </section>
-
-      {pendingCount > 0 && (
-        <Link href="/inbox" className="flex items-center justify-between rounded-2xl border border-warn/40 bg-surface p-4 active:bg-surface-2">
-          <span>
-            <span className="block font-semibold">확인 대기 {pendingCount}건</span>
-            <span className="block text-sm text-muted">자동으로 가져온 입출금 내역이 있어요</span>
-          </span>
-          <span aria-hidden className="text-muted">
-            ›
-          </span>
-        </Link>
-      )}
 
       {recurring.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4">

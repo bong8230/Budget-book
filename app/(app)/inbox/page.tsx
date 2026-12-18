@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/page-header";
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
 import { notificationTime } from "@/lib/import/parse";
@@ -38,10 +39,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {suggest && cat && (categories ?? []).some((c) => c.id === cat) && (
         <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={(categories ?? []).find((c) => c.id === cat)!.name} />
       )}
-      <header className="px-1">
-        <h1 className="text-lg font-bold">확인 대기</h1>
-        <p className="mt-1 text-sm text-muted">내 폰에서 가져온 입출금 알림이에요. 등록할 것만 골라주세요.</p>
-      </header>
+      <div>
+        <PageHeader title="확인 대기" back="/" />
+        <p className="-mt-2 px-1 text-sm text-muted">내 폰에서 가져온 입출금 알림이에요. 등록할 것만 골라주세요.</p>
+      </div>
 
       {error && ERRORS[error] && (
         <p role="alert" className="rounded-2xl border border-line bg-surface p-3 text-sm text-expense">

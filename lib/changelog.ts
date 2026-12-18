@@ -6,6 +6,11 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-19",
+    changes: ["확인 대기를 아래 메뉴에서 빼고 홈 오른쪽 위 종 모양으로 이동, 기다리는 건수 표시", "리포트에서 지출을 결제수단별로도 보기"],
+  },
+  {
     version: "1.5.1",
     date: "2026-12-19",
     changes: [

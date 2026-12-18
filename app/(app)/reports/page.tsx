@@ -1,9 +1,11 @@
 import { getAppContext } from "@/app/_lib/context";
-import { listCategories, listTransactionsRange } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listTransactionsRange } from "@/lib/db/queries";
 import { nthDay, periodProgress } from "@/lib/period";
 import { categoryChange, monthlyTotals } from "@/lib/report";
+import { memoParts } from "@/lib/report/memo-parts";
 import type { Transaction } from "@/lib/db/types";
-import { CategoryBars, MonthlyBars } from "@/components/report-charts";
+import { MonthlyBars } from "@/components/report-charts";
+import { SpendingBreakdown } from "@/components/spending-breakdown";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 
@@ -18,12 +20,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
   const previous = months[4];
 
-  const [{ data: txs }, { data: categories }] = await Promise.all([
+  const [{ data: txs }, { data: categories }, { data: methods }] = await Promise.all([
     listTransactionsRange(db, ledger.id, months[0], month, startDay),
     listCategories(db, ledger.id),
+    listPaymentMethods(db, ledger.id),
   ]);
   const rows = ((txs ?? []) as Transaction[]).map((t) => ({ ...t, amount: Number(t.amount) }));
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
+  const methodNames = new Map((methods ?? []).map((m) => [m.id, m.name]));
 
   const totals = monthlyTotals(rows, months, startDay);
   const { income, expense } = totals[5];
@@ -38,15 +42,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const diff = now.expense - before.expense;
   const versus = ongoing ? "지난달 이맘때보다" : "지난달보다";
 
-  const changes = new Map(categoryChange(comparable, month, previous, startDay).map((c) => [c.categoryId, c.change]));
-  const breakdown = categoryChange(rows, month, previous, startDay)
-    .filter((c) => c.amount > 0)
-    .sort((a, b) => b.amount - a.amount)
-    .map((c) => ({
-      name: (c.categoryId && names.get(c.categoryId)) || "미분류",
-      amount: c.amount,
-      change: before.expense > 0 ? (changes.get(c.categoryId) ?? 0) : null,
-    }));
+  // 결제수단별은 카테고리 자리에 결제수단 이름을 넣어 같은 계산을 쓴다
+  const byPayment = (list: typeof rows) =>
+    list.map((t) => ({ ...t, category_id: (t.payment_method_id && methodNames.get(t.payment_method_id)) || memoParts(t.memo || "").payment || null }));
+  const breakdown = (all: typeof rows, compared: typeof rows, label: (key: string | null) => string) => {
+    const changes = new Map(categoryChange(compared, month, previous, startDay).map((c) => [c.categoryId, c.change]));
+    return categoryChange(all, month, previous, startDay)
+      .filter((c) => c.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .map((c) => ({ name: label(c.categoryId), amount: c.amount, change: before.expense > 0 ? (changes.get(c.categoryId) ?? 0) : null }));
+  };
+  const categoryShares = breakdown(rows, comparable, (id) => (id && names.get(id)) || "미분류");
+  const paymentShares = breakdown(byPayment(rows), byPayment(comparable), (name) => name ?? "결제수단 없음");
 
   const past = totals.slice(0, 5).filter((t) => t.expense > 0);
   const average = past.length ? Math.round(past.reduce((s, t) => s + t.expense, 0) / past.length) : null;
@@ -92,13 +99,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </dl>
       </section>
 
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <h2 className="font-semibold">어디에 썼나</h2>
-        {before.expense > 0 && breakdown.length > 0 && <p className="mt-0.5 text-xs text-muted">오른쪽 아래 숫자는 {versus} 늘거나 준 금액이에요</p>}
-        <div className="mt-3">
-          <CategoryBars data={breakdown} total={expense} emptyText={`${monthLabel(month)} 지출이 없어요`} />
-        </div>
-      </section>
+      <SpendingBreakdown
+        key={`breakdown-${month}`}
+        categories={categoryShares}
+        payments={paymentShares}
+        total={expense}
+        hint={before.expense > 0 && expense > 0 ? `오른쪽 아래 숫자는 ${versus} 늘거나 준 금액이에요` : undefined}
+        emptyText={`${monthLabel(month)} 지출이 없어요`}
+      />
 
       <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">월별 수입·지출</h2>
