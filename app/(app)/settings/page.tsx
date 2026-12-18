@@ -5,6 +5,7 @@ import { ConfirmButton } from "@/components/form-bits";
 import { currentMonth, formatWon, monthLabel } from "@/components/format";
 import { PageHeader } from "@/components/page-header";
 import { getMonthlyBudget, listJoinRequests } from "@/lib/db/queries";
+import { appVersion } from "@/lib/changelog";
 import { DESIGN_COOKIE, designLabels, parseDesign, parseTheme, THEME_COOKIE, themeLabels } from "@/lib/theme";
 import { approveJoinAction, rejectJoinAction } from "../actions";
 
@@ -33,6 +34,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         { href: "/settings/display", title: "화면 설정", desc: `테마 ${theme} · 디자인 ${design}` },
         { href: "/settings/notifications", title: "알림", desc: "이 기기에서 푸시 알림 켜고 끄기" },
         { href: "/settings/account", title: "계정", desc: "내 이름, 로그아웃, 회원 탈퇴" },
+        { href: "/settings/version", title: "버전", desc: `${appVersion} · 바뀐 내용 보기` },
       ],
     },
     {
