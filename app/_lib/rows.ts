@@ -1,6 +1,7 @@
 import type { Category, PaymentMethod, Transaction } from "@/lib/db/types";
 import type { TransactionRow } from "@/components/transaction-list";
 import type { CategoryOption, PaymentOption } from "@/components/transaction-form";
+import { memoParts } from "@/lib/report/memo-parts";
 import { memberName, type Member } from "./context";
 
 export function toRows(
@@ -17,6 +18,7 @@ export function toRows(
     type: t.type,
     amount: Number(t.amount),
     occurredOn: t.occurred_on,
+    time: t.occurred_time?.slice(0, 5) ?? memoParts(t.memo || t.merchant || "").time,
     memo: t.memo || t.merchant || "",
     categoryName: t.category_id ? (names.get(t.category_id) ?? null) : null,
     authorName: memberName(members, t.created_by, meId),

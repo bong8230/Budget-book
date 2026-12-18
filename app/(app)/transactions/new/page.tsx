@@ -46,6 +46,8 @@ export default async function NewTransactionPage({ searchParams }: { searchParam
         paymentMethods={toPaymentOptions(methods ?? [])}
         action={createTransactionAction}
         allowPlans={!item}
+        allowTime
+        fillTime
         memoCategories={memoHistory(memos ?? [])}
         initial={initial}
         hidden={item ? { back: "/recurring" } : undefined}

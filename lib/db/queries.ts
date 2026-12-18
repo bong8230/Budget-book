@@ -70,8 +70,8 @@ export async function listTransactions(db: SupabaseClient, ledgerId: string, mon
   const { from, end } = periodRange(month, startDay);
   return listTransactionsBetween(db, ledgerId, from, end);
 }
-export async function addTransaction(db: SupabaseClient, input: { ledger_id: string; type: TransactionType; amount: number; occurred_on: string; category_id?: string | null; payment_method_id?: string | null; merchant?: string | null; memo?: string; source?: Transaction['source']; created_by: string }) { return db.from('transactions').insert(input).select().single(); }
-export async function updateTransaction(db: SupabaseClient, id: string, changes: Partial<Pick<Parameters<typeof addTransaction>[1], 'type' | 'amount' | 'occurred_on' | 'category_id' | 'payment_method_id' | 'merchant' | 'memo'>>) { return db.from('transactions').update(changes).eq('id', id).select().single(); }
+export async function addTransaction(db: SupabaseClient, input: { ledger_id: string; type: TransactionType; amount: number; occurred_on: string; occurred_time?: string | null; category_id?: string | null; payment_method_id?: string | null; merchant?: string | null; memo?: string; source?: Transaction['source']; created_by: string }) { return db.from('transactions').insert(input).select().single(); }
+export async function updateTransaction(db: SupabaseClient, id: string, changes: Partial<Pick<Parameters<typeof addTransaction>[1], 'type' | 'amount' | 'occurred_on' | 'occurred_time' | 'category_id' | 'payment_method_id' | 'merchant' | 'memo'>>) { return db.from('transactions').update(changes).eq('id', id).select().single(); }
 export async function listCategories(db: SupabaseClient, ledgerId: string) { return db.from('categories').select('*').eq('ledger_id', ledgerId).order('name'); }
 export async function addCategory(db: SupabaseClient, category: Omit<Category, 'id'>) { return db.from('categories').insert(category).select().single(); }
 export async function renameCategory(db: SupabaseClient, ledgerId: string, id: string, name: string) { return db.from('categories').update({ name: name.trim() }).eq('ledger_id', ledgerId).eq('id', id).select().single(); }

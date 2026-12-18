@@ -15,7 +15,7 @@ function dateLabel(day: string): string {
 export function TransactionTable({ items, openDay, scroll = false }: { items: TransactionRow[]; openDay: string | null; scroll?: boolean }) {
   const days = new Map<string, (TransactionRow & ReturnType<typeof memoParts>)[]>();
   if (openDay) days.set(openDay, []); // 내역이 없는 날을 골라도 자리를 보여 준다
-  for (const item of items) days.set(item.occurredOn, [...(days.get(item.occurredOn) ?? []), { ...item, ...memoParts(item.memo) }]);
+  for (const item of items) days.set(item.occurredOn, [...(days.get(item.occurredOn) ?? []), { ...memoParts(item.memo), ...item }]);
   if (days.size === 0) {
     return <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">이 달에는 내역이 없어요</p>;
   }
@@ -48,12 +48,15 @@ export function TransactionTable({ items, openDay, scroll = false }: { items: Tr
                   <li key={r.id}>
                     <Link
                       href={`/transactions/${r.id}`}
-                      className="tabular grid min-h-11 grid-cols-[2.5rem_4.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 text-sm active:bg-surface-2"
+                      className="tabular grid min-h-14 grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-2 text-[15px] active:bg-surface-2"
                     >
-                      <span className="text-muted">{r.time}</span>
-                      <span className="truncate text-muted">{r.paymentMethodName ?? r.detail}</span>
-                      <span className="truncate">
-                        {r.name || "내역"} <span className="text-xs text-muted">{r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류")}</span>
+                      {/* 칸의 자리는 늘 같다: 시간, 이름(아래에 카테고리와 결제수단), 금액 */}
+                      <span className="text-sm text-muted">{r.time}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate">{r.name || "내역"}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {[r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류"), r.paymentMethodName ?? r.payment].filter(Boolean).join(" · ")}
+                        </span>
                       </span>
                       <span className={r.type === "income" ? "text-income" : r.type === "transfer" ? "text-muted" : ""}>
                         {r.type === "income" ? "+" : ""}

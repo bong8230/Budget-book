@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { dayUrl, todayIso } from '@/components/format';
+import { dayUrl, nowTime, todayIso } from '@/components/format';
 import { addTransaction, listCategories, listMembers, listPaymentMethods, listRules, merchantCategoryHistory } from '@/lib/db/queries';
 import { notifyUsers } from '@/lib/push/notify';
 import { guessCategory } from '@/lib/voice/category';
@@ -60,6 +60,7 @@ export async function POST(request: Request) {
   const { categoryId, paymentMethodId } = guessCategory(text, parsed.merchant, parsed.type, categories.data, rules.data, methods.data, history);
   const result = await addTransaction(db, {
     ledger_id, created_by: owner_id, type: parsed.type, amount: parsed.amount, occurred_on: parsed.occurredOn,
+    occurred_time: parsed.occurredOn === todayIso() ? nowTime() : null,
     merchant: parsed.merchant, memo: parsed.memo, category_id: categoryId, payment_method_id: paymentMethodId,
   });
   if (result.error) return fail(500, '거래를 저장하지 못했어요.');

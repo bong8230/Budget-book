@@ -389,6 +389,31 @@ test("다른 가계부 사람은 데이터에 접근할 수 없다 (RLS)", async
   expect(error).not.toBeNull();
 });
 
+test("내역에 시간을 정하면 목록에 보이고 늦은 시간이 위로 온다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  for (const [memo, time] of [["E2E아침", "07:05"], ["E2E밤", "23:58"]]) {
+    await page.goto("/transactions/new");
+    await expect(page.locator("#occurredTime")).toHaveValue(/^\d{2}:\d{2}$/); // 오늘이면 지금 시간이 들어 있다
+    await page.getByRole("button", { name: "5", exact: true }).click();
+    await page.getByLabel("메모").fill(memo);
+    await page.locator("#occurredTime").fill(time);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(page.getByRole("link", { name: new RegExp(memo) })).toContainText(time);
+  }
+  const names = await page.getByRole("link", { name: /E2E(아침|밤)/ }).allTextContents();
+  expect(names.map((n) => n.slice(0, 5))).toEqual(["23:58", "07:05"]);
+
+  // 시간을 바꾸거나 비울 수 있다. 다른 날짜를 고르면 지금 시간을 넣지 않는다
+  await page.getByRole("link", { name: /E2E밤/ }).click();
+  await expect(page.locator("#occurredTime")).toHaveValue("23:58");
+  await page.getByRole("button", { name: "모름" }).click();
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("link", { name: /E2E밤/ })).not.toContainText(":");
+  await page.goto("/transactions/new");
+  await page.getByRole("button", { name: "어제" }).click();
+  await expect(page.locator("#occurredTime")).toHaveValue("");
+});
+
 test("CSV 내보내기는 엑셀 호환 형식이다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   const res = await page.request.get("/api/export?format=csv");

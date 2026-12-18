@@ -6,6 +6,8 @@ export type TransactionRow = {
   type: "income" | "expense" | "transfer";
   amount: number;
   occurredOn: string;
+  /** "HH:mm". 모르면 null */
+  time: string | null;
   memo: string;
   categoryName: string | null;
   authorName: string;

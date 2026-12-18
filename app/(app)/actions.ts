@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
-import { dayUrl, formatSigned, todayIso } from "@/components/format";
+import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -88,12 +88,14 @@ function readTransaction(formData: FormData) {
   const categoryId = optionalId(formData, "categoryId");
   const paymentMethodId = optionalId(formData, "paymentMethodId");
   const memo = str(formData, "memo");
+  const occurredTime = str(formData, "occurredTime", 8).slice(0, 5) || null;
 
   if (!TYPES.includes(type)) return { error: "거래 종류를 골라주세요" } as const;
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_AMOUNT) return { error: "금액을 입력해주세요" } as const;
   if (!isRealDate(occurredOn)) return { error: "날짜를 확인해주세요" } as const;
+  if (occurredTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(occurredTime)) return { error: "시간을 확인해주세요" } as const;
   return {
-    value: { type, amount, occurredOn, categoryId: type === "transfer" ? null : categoryId, paymentMethodId, memo },
+    value: { type, amount, occurredOn, occurredTime, categoryId: type === "transfer" ? null : categoryId, paymentMethodId, memo },
   } as const;
 }
 
@@ -187,6 +189,7 @@ export async function createTransactionAction(_: FormState, formData: FormData):
     type: v.type,
     amount: v.amount,
     occurred_on: v.occurredOn,
+    occurred_time: v.occurredTime,
     category_id: v.categoryId,
     payment_method_id: v.paymentMethodId,
     memo: v.memo,
@@ -218,6 +221,7 @@ export async function updateTransactionAction(_: FormState, formData: FormData):
     type: v.type,
     amount: v.amount,
     occurred_on: v.occurredOn,
+    occurred_time: v.occurredTime,
     category_id: v.categoryId,
     payment_method_id: v.paymentMethodId,
     memo: v.memo,
@@ -248,14 +252,16 @@ export async function undoTransactionAction(id: string): Promise<{ ok: boolean }
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data, error } = await db
     .from("transactions")
-    .delete()
+    .select("id")
     .eq("id", id)
     .eq("ledger_id", ledger.id)
     .eq("created_by", user.id)
     .eq("source", "ai")
     .gte("created_at", since)
-    .select("id");
-  const ok = !error && (data?.length ?? 0) === 1;
+    .maybeSingle();
+  if (error || !data) return { ok: false };
+  // 직접 삭제 권한이 없어 휴지통을 거친다
+  const ok = !(await trashTransaction(db, id)).error;
   if (ok) refreshAll();
   return { ok };
 }
@@ -641,6 +647,7 @@ export async function recordVoiceAction(_prev: VoiceState, formData: FormData): 
     type: parsed.type,
     amount: parsed.amount,
     occurred_on: parsed.occurredOn,
+    occurred_time: parsed.occurredOn === todayIso() ? nowTime() : null,
     category_id: guess.categoryId,
     payment_method_id: guess.paymentMethodId,
     merchant: parsed.merchant,

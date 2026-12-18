@@ -54,6 +54,13 @@ export function dayLabel(isoDate: string, withMonth = false): string {
   return `${withMonth ? `${m}월 ` : ""}${d}일 ${weekday}`;
 }
 
+const seoulTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** 한국 시간 기준 지금 "HH:mm" */
+export function nowTime(): string {
+  return seoulTime.format(new Date());
+}
+
 /** 한국 시간 기준 오늘 "YYYY-MM-DD" */
 export function todayIso(): string {
   return seoulDate.format(new Date());

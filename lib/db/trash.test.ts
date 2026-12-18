@@ -35,6 +35,7 @@ beforeAll(async () => {
     const sql = await readFile(`supabase/migrations/${file}`, "utf8");
     await db.exec(sql.replace("create extension if not exists pgcrypto with schema extensions;", ""));
   }
+  await db.exec(await readFile("supabase/migrations/20261219000003_transaction_time.sql", "utf8"));
   await db.exec(`insert into auth.users values ('${owner}','a@example.com'), ('${partner}','b@example.com'), ('${outsider}','c@example.com')`);
   await asUser(owner);
   ledger = (await db.query<{ id: string }>("select public.create_ledger('가족') id")).rows[0].id;
@@ -165,4 +166,11 @@ it("할부 회차 충돌 시 휴지통을 보존하고 할부 삭제 후 일반 
   await db.query("select restore_transaction($1)", [first]);
   expect((await db.query("select installment_plan_id,installment_no from transactions where id=$1", [first])).rows[0])
     .toEqual({ installment_plan_id: null, installment_no: null });
+});
+
+it("휴지통에서 복구해도 시간이 남는다", async () => {
+  await db.query("update transactions set occurred_time='20:15' where id=$1", [id]);
+  await db.query("select trash_transaction($1)", [id]);
+  await db.query("select restore_transaction($1)", [id]);
+  expect((await db.query("select occurred_time::text t from transactions where id=$1", [id])).rows).toEqual([{ t: "20:15:00" }]);
 });

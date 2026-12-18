@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { suggestForMemo } from "@/lib/categorize/memo";
-import { formatWon, todayIso } from "./format";
+import { formatWon, nowTime, todayIso } from "./format";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
 export type PaymentOption = { id: string; name: string; kind: "card" | "account" | "cash" };
@@ -11,6 +11,8 @@ export type TransactionFormValues = {
   type: "income" | "expense" | "transfer";
   amount: number;
   occurredOn: string;
+  /** "HH:mm". 모르면 null */
+  occurredTime: string | null;
   categoryId: string | null;
   paymentMethodId: string | null;
   memo: string;
@@ -30,6 +32,10 @@ type Props = {
   hidden?: Record<string, string>;
   /** 새로 입력할 때만: 일시불 / 할부 / 반복 고르기 */
   allowPlans?: boolean;
+  /** 시간 칸을 보일지 */
+  allowTime?: boolean;
+  /** 오늘 내역이면 지금 시간을 미리 넣는다 */
+  fillTime?: boolean;
   /** 메모별로 전에 고른 카테고리 (memoHistory 의 결과) */
   memoCategories?: Record<string, string>;
 };
@@ -49,10 +55,10 @@ const TYPES = [
 ] as const;
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"] as const;
-const FIELD = "h-10 bg-transparent text-right";
+const FIELD = "h-9 bg-transparent text-right";
 const MAX_AMOUNT = 9_999_999_999;
 
-export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, memoCategories }: Props) {
+export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState<TransactionFormValues["type"]>(initial?.type ?? "expense");
   const [amount, setAmount] = useState<number>(initial?.amount ?? 0);
@@ -64,6 +70,16 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(initial?.paymentMethodId ?? null);
 
   const [occurredOn, setOccurredOn] = useState(initial?.occurredOn ?? todayIso());
+  const [time, setTime] = useState(initial?.occurredTime ?? "");
+  const [timeTouched, setTimeTouched] = useState(false);
+  // 서버와 시계가 달라 화면이 어긋나지 않게 화면이 뜬 뒤에 넣는다. 직접 고른 시간은 바꾸지 않는다
+  useEffect(() => {
+    if (fillTime && !timeTouched) setTime(occurredOn === todayIso() ? nowTime() : "");
+  }, [fillTime, timeTouched, occurredOn]);
+  const pickTime = (value: string) => {
+    setTime(value);
+    setTimeTouched(true);
+  };
 
   const [plan, setPlan] = useState<Plan>("once");
   const [months, setMonths] = useState(3);
@@ -86,7 +102,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   return (
     <form
       action={formAction}
-      className="-mb-12 flex min-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col gap-2.5"
+      className="-mb-12 flex min-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col gap-2"
     >
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="type" value={type} />
@@ -107,7 +123,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               setCategoryId(null);
               setDeclined(false);
             }}
-            className={`rounded-lg py-2 text-sm font-semibold ${type === t.value ? "bg-surface shadow-sm" : "text-muted"}`}
+            className={`rounded-lg py-1.5 text-sm font-semibold ${type === t.value ? "bg-surface shadow-sm" : "text-muted"}`}
           >
             {t.label}
           </button>
@@ -116,7 +132,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
 
       <output
         aria-live="polite"
-        className={`tabular block py-1 text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
+        className={`tabular block text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
       >
         {formatWon(amount)}
       </output>
@@ -132,7 +148,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
                 setCategoryId(categoryId === c.id ? null : c.id);
                 setDeclined(categoryId === c.id);
               }}
-              className={`h-9 rounded-full border px-3.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : suggested?.id === c.id ? "border-accent bg-surface text-accent" : "border-line bg-surface"}`}
+              className={`h-[2.125rem] rounded-full border px-3.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : suggested?.id === c.id ? "border-accent bg-surface text-accent" : "border-line bg-surface"}`}
             >
               {c.name}
             </button>
@@ -177,7 +193,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               setDeclined(false);
             }}
             placeholder="어디에 썼나요?"
-            className="h-10 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
+            className="h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
           />
           <span role="status" className="shrink-0 empty:hidden">
             {suggested && (
@@ -259,6 +275,26 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
             ))}
           <input id="occurredOn" name="occurredOn" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={FIELD} />
         </Field>
+        {allowTime && effectivePlan === "once" && (
+          <Field id="occurredTime" label="시간">
+            {(
+              [
+                ["모름", () => ""],
+                ["지금", nowTime],
+              ] as const
+            ).map(([label, value]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => pickTime(value())}
+                className="h-8 rounded-full border border-line px-3 text-muted active:bg-surface-2"
+              >
+                {label}
+              </button>
+            ))}
+            <input id="occurredTime" name="occurredTime" type="time" value={time} onChange={(e) => pickTime(e.target.value)} className={FIELD} />
+          </Field>
+        )}
         {paymentMethods.length > 0 && (
           <Field id="paymentMethod" label="결제수단">
             <select id="paymentMethod" value={paymentMethodId ?? ""} onChange={(e) => setPaymentMethodId(e.target.value || null)} className={FIELD}>
@@ -307,7 +343,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-11 items-center justify-end gap-2">
+    <div className="flex min-h-10 items-center justify-end gap-2">
       <label htmlFor={id} className="mr-auto shrink-0 py-2 text-muted">
         {label}
       </label>
