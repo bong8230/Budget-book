@@ -111,7 +111,7 @@ export function AiChat() {
           ) : !status.hasBudget ? (
             <>
               이번 달 예산을 정하면 쓸 수 있어요.{" "}
-              <Link href="/settings#budget" className="text-accent">
+              <Link href="/settings/budget" className="text-accent">
                 예산 정하기
               </Link>
             </>

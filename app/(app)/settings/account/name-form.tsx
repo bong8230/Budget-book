@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { setDisplayNameAction } from "../actions";
+import { setDisplayNameAction } from "../../actions";
 
 export function NameForm({ current }: { current: string }) {
   const [state, action, pending] = useActionState(setDisplayNameAction, undefined);

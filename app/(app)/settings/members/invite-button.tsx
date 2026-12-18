@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createInviteAction } from "../actions";
+import { createInviteAction } from "../../actions";
 
 export function InviteButton() {
   const [link, setLink] = useState<string | null>(null);

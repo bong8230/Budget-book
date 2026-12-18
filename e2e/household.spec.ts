@@ -49,13 +49,18 @@ test("가계부를 만들고 이름·예산·결제수단을 정한다", async (
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/settings\?welcome=1/);
 
+  await page.getByRole("link", { name: /^계정/ }).click();
   await page.getByLabel("내 이름 (배우자에게 보이는 이름)").fill("앨리스");
   await page.getByRole("button", { name: "저장" }).first().click();
 
+  await page.goto("/settings");
+  await page.getByRole("link", { name: /월 예산/ }).click();
   await page.getByLabel("월 예산").fill("1000000");
   await page.locator("#budget-amount").press("Enter");
   await expect(page.getByText("저장했어요")).toBeVisible();
 
+  await page.getByRole("link", { name: "뒤로" }).click();
+  await expect(page.getByRole("link", { name: /월 예산/ })).toContainText("1,000,000원");
   await page.getByRole("link", { name: /결제수단/ }).click();
   await expect(page).toHaveURL(/\/settings\/payment-methods/);
   await page.getByLabel("이름").fill("신한카드");
@@ -109,6 +114,7 @@ test("입력 화면에서 저장 버튼이 스크롤 없이 보인다", async ({
 test("고른 테마와 디자인이 다시 열어도 유지된다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings");
+  await page.getByRole("link", { name: /화면 설정/ }).click();
   await page.getByRole("radio", { name: "네이비" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "navy");
   await page.getByRole("radio", { name: "Wise" }).check();
@@ -152,7 +158,7 @@ test("달력 보기: 날짜별 합계와 그날 내역, 그날로 바로 입력"
 
 test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
-  await page.goto("/settings#import");
+  await page.goto("/settings/import");
   await page.getByLabel("기기 이름").fill("E2E 폰");
   await page.getByRole("button", { name: "토큰 만들기" }).click();
   const bearer = await page.getByRole("button", { name: /^Bearer / }).textContent();
@@ -263,7 +269,7 @@ test("리포트가 차트와 표로 보인다", async ({ page, context, baseURL 
 test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대기함은 안 보인다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await sendImport(page, `신한카드 승인 3,300원 ${md} 편의점`); // alice 의 대기 내역
-  await page.goto("/settings");
+  await page.goto("/settings/members");
   await page.getByRole("button", { name: "배우자 초대 링크 만들기" }).click();
   const link = await page.locator("p", { hasText: "/join/" }).textContent();
   const path = new URL(link!.trim()).pathname;
@@ -283,7 +289,7 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   const owner = await context.browser()!.newContext({ ...devices["Pixel 7"], baseURL });
   const ownerPage = await owner.newPage();
   await signIn(owner, alice, baseURL!);
-  await ownerPage.goto("/settings#members");
+  await ownerPage.goto("/settings");
   const request = ownerPage.getByRole("list", { name: "참여 요청" }).getByRole("listitem").filter({ hasText: "밥" });
   await request.getByRole("button", { name: "승인" }).click();
   await expect(request).toHaveCount(0);
@@ -485,6 +491,7 @@ test("탈퇴하면 로그인 화면으로 가고 계정이 지워진다", async 
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/onboarding/); // carol 은 가계부가 없음
   await page.getByRole("button", { name: "만들기" }).click();
+  await page.getByRole("link", { name: /^계정/ }).click();
   await page.getByRole("button", { name: "회원 탈퇴" }).click();
   await page.getByLabel(/탈퇴/).fill("탈퇴");
   await page.getByRole("button", { name: "탈퇴하기" }).click();

@@ -11,13 +11,14 @@ export async function notifyUsers(ledgerId: string, userIds: string[], payload: 
   if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return { attempted: 0, failed: 1 };
   const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const { data, error } = await admin.from('push_subscriptions').select('id,endpoint,p256dh,auth').eq('ledger_id', ledgerId).in('owner_id', userIds);
-  if (error || !data) return { attempted: 0, failed: 1 };
-  try { webpush.setVapidDetails('mailto:admin@example.com', process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY); } catch { return { attempted: 0, failed: 1 }; }
+  if (error || !data) { console.error('push: cannot load subscriptions', error?.message); return { attempted: 0, failed: 1 }; }
+  try { webpush.setVapidDetails('mailto:admin@example.com', process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY); } catch (error) { console.error('push: invalid VAPID settings', (error as Error).message); return { attempted: 0, failed: 1 }; }
   const results = await Promise.all(data.map(async subscription => {
     try {
       await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload));
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
+      console.error('push failed', new URL(subscription.endpoint).hostname, status ?? (error as Error).message);
       if (status === 404 || status === 410) { await admin.from('push_subscriptions').delete().eq('id', subscription.id); return true; }
       return false;
     }

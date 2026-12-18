@@ -9,7 +9,7 @@ export function BudgetGauge({ limit, spent }: Props) {
       <section className="rounded-2xl border border-line bg-surface p-5">
         <p className="text-sm text-muted">이번 달 지출</p>
         <p className="tabular mt-1 text-3xl font-bold">{formatWon(spent)}</p>
-        <Link href="/settings#budget" className="mt-3 inline-block text-sm text-accent underline-offset-2 hover:underline">
+        <Link href="/settings/budget" className="mt-3 inline-block text-sm text-accent underline-offset-2 hover:underline">
           월 예산 정하기
         </Link>
       </section>

@@ -56,7 +56,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {items.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">
           <p>확인할 내역이 없어요.</p>
-          <Link href="/settings#import" className="mt-2 inline-block text-accent">
+          <Link href="/settings/import" className="mt-2 inline-block text-accent">
             자동 가져오기 설정
           </Link>
         </div>

@@ -1,17 +1,8 @@
 "use client";
 
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
-import { designs, themeBackgrounds, themes, type Design, type Theme } from "@/lib/theme";
+import { designLabels, designs, themeBackgrounds, themeLabels, themes, type Design, type Theme } from "@/lib/theme";
 import { saveDesign, saveTheme } from "./theme-action";
-
-const labels: Record<Theme, string> = {
-  system: "기기 설정",
-  light: "라이트",
-  dark: "다크",
-  black: "완전 검정",
-  pink: "핑크",
-  navy: "네이비",
-};
 
 const systemPreview = `linear-gradient(120deg, ${themeBackgrounds.light} 50%, ${themeBackgrounds.dark} 50%)`;
 
@@ -30,14 +21,12 @@ export function ThemePicker({ current }: { current: Theme }) {
             className="size-6 shrink-0 rounded-full border border-line"
             style={{ background: theme === "system" ? systemPreview : themeBackgrounds[theme] }}
           />
-          {labels[theme]}
+          {themeLabels[theme]}
         </>
       )}
     />
   );
 }
-
-const designLabels = { default: "기본", wise: "Wise", nerdwallet: "NerdWallet", revolut: "Revolut" };
 
 export function DesignPicker({ current }: { current: Design }) {
   return (

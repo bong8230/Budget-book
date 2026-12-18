@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { setBudgetAction } from "../actions";
+import { setBudgetAction } from "../../actions";
 
 const fmt = new Intl.NumberFormat("ko-KR");
 
