@@ -5,19 +5,19 @@ import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethod
 import { BudgetGauge } from "@/components/budget-gauge";
 import { TransactionList } from "@/components/transaction-list";
 import { VoiceAdd } from "@/components/voice-add";
-import { formatWon, monthKey, monthLabel, todayIso } from "@/components/format";
+import { currentMonth, formatWon, monthLabel, todayIso } from "@/components/format";
 
 export default async function HomePage() {
-  const { db, user, ledger, members } = await getAppContext();
-  const month = monthKey();
+  const { db, user, ledger, members, startDay } = await getAppContext();
+  const month = currentMonth(startDay);
 
   const [{ data: txs }, { data: categories }, { data: budget }, { data: pending }, { data: methods }, recurring] = await Promise.all([
-    listTransactions(db, ledger.id, month),
+    listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     getMonthlyBudget(db, ledger.id, `${month}-01`),
     listPendingImports(db, ledger.id),
     listPaymentMethods(db, ledger.id),
-    getRecurringStatus(db, ledger.id, month).catch(() => []),
+    getRecurringStatus(db, ledger.id, month, startDay).catch(() => []),
   ]);
   const upcoming = recurring.filter((r) => !r.matchedTransactionId && r.item.type !== "income");
   const upcomingTotal = upcoming.reduce((s, r) => s + Number(r.item.amount), 0);
@@ -83,6 +83,7 @@ export default async function HomePage() {
               {upcoming.slice(0, 3).map((r) => (
                 <li key={`${r.item.id}-${r.dueDate}`} className="tabular flex justify-between py-2 last:pb-0">
                   <span className={r.dueDate < today ? "text-expense" : ""}>
+                    {startDay > 1 && `${Number(r.dueDate.slice(5, 7))}월 `}
                     {Number(r.dueDate.slice(8))}일 {r.item.name}
                     {r.dueDate < today ? " (지남)" : ""}
                   </span>

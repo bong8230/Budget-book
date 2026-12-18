@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, TransactionType, Transaction, PaymentMethod, Rule, RecurringItem, InstallmentPlan, InstallmentStatus, JoinRequest, MyJoinRequest } from '@/lib/db/types';
 import { recurringStatus, recurringSuggestions } from '@/lib/recurring';
+import { periodRange } from '@/lib/period';
 import { monthKey, shiftMonth, todayIso } from '@/components/format';
 import { normalizeMerchant } from '@/lib/categorize/dictionary';
 
@@ -37,6 +38,8 @@ export async function merchantCategoryHistory(db: SupabaseClient, ledgerId: stri
 }
 export async function listLedgers(db: SupabaseClient) { return db.from('ledgers').select('*').order('created_at'); }
 export async function getMyLedger(db: SupabaseClient) { return db.from('ledgers').select('*').order('created_at').limit(1).maybeSingle(); }
+/** 화면마다 부르므로 멤버까지 한 번에 읽는다 */
+export async function getMyLedgerWithMembers(db: SupabaseClient) { return db.from('ledgers').select('*, ledger_members(*)').order('created_at').limit(1).maybeSingle(); }
 export async function createLedger(db: SupabaseClient, name: string) { return db.rpc('create_ledger', { ledger_name: name }); }
 export async function createInvite(db: SupabaseClient, ledgerId: string) { return db.rpc('create_invite', { target_ledger: ledgerId }); }
 export async function joinLedger(db: SupabaseClient, code: string) { return db.rpc('join_ledger', { invite_code: code }); }
@@ -54,17 +57,21 @@ export async function listJoinRequests(db: SupabaseClient, ledgerId: string): Pr
   if (error) throw error;
   return (data ?? []).map(row => ({ id: row.id, ledgerId: row.ledger_id, userId: row.user_id, displayName: row.display_name, status: row.status, createdAt: row.created_at, decidedAt: row.decided_at, decidedBy: row.decided_by }));
 }
+/** 최근에 분류한 메모 (메모로 카테고리를 추천할 때 쓴다) */
+export async function listCategorizedMemos(db: SupabaseClient, ledgerId: string) {
+  return db.from('transactions').select('memo,category_id').eq('ledger_id', ledgerId).not('category_id', 'is', null).neq('memo', '')
+    .order('occurred_on', { ascending: false }).order('id', { ascending: false }).limit(1000);
+}
 export async function listMembers(db: SupabaseClient, ledgerId: string) { return db.from('ledger_members').select('*').eq('ledger_id', ledgerId); }
 export async function setDisplayName(db: SupabaseClient, ledgerId: string, name: string) { return db.rpc('set_display_name', { target_ledger: ledgerId, name }); }
-export async function listTransactions(db: SupabaseClient, ledgerId: string, month: string) {
+export async function setMonthStartDay(db: SupabaseClient, ledgerId: string, startDay: number) { return db.rpc('set_month_start_day', { target_ledger: ledgerId, start_day: startDay }); }
+export async function listTransactions(db: SupabaseClient, ledgerId: string, month: string, startDay = 1) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Expected YYYY-MM');
-  const [year, m] = month.split('-').map(Number);
-  const next = m === 12 ? `${year + 1}-01-01` : `${year}-${String(m + 1).padStart(2, '0')}-01`;
-  return listTransactionsBetween(db, ledgerId, `${month}-01`, next);
+  const { from, end } = periodRange(month, startDay);
+  return listTransactionsBetween(db, ledgerId, from, end);
 }
 export async function addTransaction(db: SupabaseClient, input: { ledger_id: string; type: TransactionType; amount: number; occurred_on: string; category_id?: string | null; payment_method_id?: string | null; merchant?: string | null; memo?: string; source?: Transaction['source']; created_by: string }) { return db.from('transactions').insert(input).select().single(); }
 export async function updateTransaction(db: SupabaseClient, id: string, changes: Partial<Pick<Parameters<typeof addTransaction>[1], 'type' | 'amount' | 'occurred_on' | 'category_id' | 'payment_method_id' | 'merchant' | 'memo'>>) { return db.from('transactions').update(changes).eq('id', id).select().single(); }
-export async function deleteTransaction(db: SupabaseClient, id: string) { return db.from('transactions').delete().eq('id', id); }
 export async function listCategories(db: SupabaseClient, ledgerId: string) { return db.from('categories').select('*').eq('ledger_id', ledgerId).order('name'); }
 export async function addCategory(db: SupabaseClient, category: Omit<Category, 'id'>) { return db.from('categories').insert(category).select().single(); }
 export async function renameCategory(db: SupabaseClient, ledgerId: string, id: string, name: string) { return db.from('categories').update({ name: name.trim() }).eq('ledger_id', ledgerId).eq('id', id).select().single(); }
@@ -119,11 +126,9 @@ export async function generateDueRecurring(db: SupabaseClient, ledgerId: string)
   return { ...result, data: result.data as GeneratedRecurring[] | null };
 }
 export async function mergeImport(db: SupabaseClient, importId: string, transactionId: string) { return db.rpc('merge_import', { item_id: importId, target_transaction: transactionId }); }
-export async function listTransactionsRange(db: SupabaseClient, ledgerId: string, fromMonth: string, toMonth: string) {
+export async function listTransactionsRange(db: SupabaseClient, ledgerId: string, fromMonth: string, toMonth: string, startDay = 1) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(fromMonth) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(toMonth) || fromMonth > toMonth) throw new Error('Expected ordered YYYY-MM range');
-  const [year, month] = toMonth.split('-').map(Number);
-  const end = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`;
-  return listTransactionsBetween(db, ledgerId, `${fromMonth}-01`, end);
+  return listTransactionsBetween(db, ledgerId, periodRange(fromMonth, startDay).from, periodRange(toMonth, startDay).end);
 }
 async function listTransactionsBetween(db: SupabaseClient, ledgerId: string, from: string, end: string) {
   const all: Transaction[] = [];
@@ -138,11 +143,11 @@ export type AiTransactionQuery = { from: string; to: string; type?: TransactionT
 export async function aiQueryTransactions(db: SupabaseClient, ledgerId: string, input: AiTransactionQuery) {
   return db.rpc('ai_query_transactions', { target_ledger: ledgerId, from_date: input.from, to_date: input.to, type_filter: input.type ?? null, category_filter: input.categoryId ?? null, keyword: input.keyword ?? null }).single();
 }
-export async function getRecurringStatus(db: SupabaseClient, ledgerId: string, month: string) {
-  const [items, transactions] = await Promise.all([listRecurring(db, ledgerId), listTransactions(db, ledgerId, month)]);
+export async function getRecurringStatus(db: SupabaseClient, ledgerId: string, month: string, startDay = 1) {
+  const [items, transactions] = await Promise.all([listRecurring(db, ledgerId), listTransactions(db, ledgerId, month, startDay)]);
   if (items.error) throw items.error;
   if (transactions.error) throw transactions.error;
-  return recurringStatus(items.data ?? [], transactions.data ?? [], month);
+  return recurringStatus(items.data ?? [], transactions.data ?? [], month, startDay);
 }
 export async function suggestRecurring(db: SupabaseClient, ledgerId: string) {
   const currentMonth = monthKey();

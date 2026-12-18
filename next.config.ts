@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
   // Node 전용 CJS 패키지는 번들하지 않고 런타임에 require
   serverExternalPackages: ["web-push"],
   poweredByHeader: false,
+  // 방금 본 화면은 30초 동안 바로 다시 보여 준다. 저장·수정하거나 배우자가 입력하면 즉시 새로 읽는다
+  experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
       {

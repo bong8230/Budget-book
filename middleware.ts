@@ -17,10 +17,10 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // 세션 토큰 갱신. getUser()와 위 createServerClient 사이에 다른 코드를 넣지 않는다
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // 세션 토큰 갱신과 서명 확인. 서명 키로 직접 확인해 인증 서버를 다녀오지 않는다.
+  // getClaims()와 위 createServerClient 사이에 다른 코드를 넣지 않는다
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
   const { pathname, search } = request.nextUrl;
   if (!user && !PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {

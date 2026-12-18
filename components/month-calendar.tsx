@@ -28,18 +28,19 @@ export function dailyTotals(items: TransactionRow[]) {
 export function MonthCalendar({
   month,
   items,
-  selected,
   today,
   hrefFor,
+  startDay = 1,
 }: {
   month: string;
   items: TransactionRow[];
-  selected: string | null;
   today: string;
   hrefFor: (day: string) => string;
+  startDay?: number;
 }) {
   const totals = dailyTotals(items);
-  const weeks = monthWeeks(month, new Map([...totals].map(([day, t]) => [day, t.expense])));
+  const weeks = monthWeeks(month, new Map([...totals].map(([day, t]) => [day, t.expense])), startDay);
+  const firstOfPeriod = weeks[0].days.find((d) => d !== null);
   const columns = "grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] divide-x divide-line";
 
   return (
@@ -80,30 +81,28 @@ export function MonthCalendar({
               if (!day) return <span key={`blank-${i}`} aria-hidden />;
               const t = totals.get(day);
               const d = Number(day.slice(8));
-              const isSelected = day === selected;
               const isToday = day === today;
-              const label = `${d}일${t ? `, 수입 ${t.income}원, 지출 ${t.expense}원` : ", 내역 없음"}`;
+              // 두 달에 걸치면 달이 바뀌는 칸에 월을 함께 적는다
+              const m = Number(day.slice(5, 7));
+              const showMonth = startDay > 1 && (d === 1 || day === firstOfPeriod);
+              const label = `${startDay > 1 ? `${m}월 ` : ""}${d}일${t ? `, 수입 ${t.income}원, 지출 ${t.expense}원` : ", 내역 없음"}`;
               return (
                 <Link
                   key={day}
                   href={hrefFor(day)}
-                  scroll={false}
-                  replace
                   aria-label={label}
-                  aria-current={isSelected ? "date" : undefined}
-                  className={`tabular flex min-h-15 min-w-0 flex-col items-center px-0.5 pt-1 pb-1 text-center leading-tight ${
-                    isSelected ? "bg-accent text-accent-ink" : "active:bg-surface-2"
-                  }`}
+                  aria-current={isToday ? "date" : undefined}
+                  className={`tabular flex min-h-15 min-w-0 flex-col items-center px-0.5 pt-1 pb-1 text-center leading-tight active:bg-surface-2`}
                 >
                   <span
-                    className={`grid size-6 place-items-center rounded-full text-[13px] ${
-                      isToday && !isSelected ? "ring-1 ring-accent font-semibold" : ""
-                    } ${!isSelected && i === 0 ? "text-expense" : ""}`}
+                    className={`grid size-6 place-items-center rounded-full whitespace-nowrap ${showMonth ? "text-[11px] font-semibold" : "text-[13px]"} ${
+                      isToday ? "bg-accent font-semibold text-accent-ink" : ""
+                    } ${!isToday && i === 0 ? "text-expense" : ""}`}
                   >
-                    {d}
+                    {showMonth ? `${m}/${d}` : d}
                   </span>
                   {t && t.income > 0 && (
-                    <span className={`w-full truncate text-[10px] ${isSelected ? "" : "text-income"}`}>+{compactWon(t.income)}</span>
+                    <span className={`w-full truncate text-[10px] text-income`}>+{compactWon(t.income)}</span>
                   )}
                   {t && t.expense > 0 && <span className="w-full truncate text-[10px]">-{compactWon(t.expense)}</span>}
                 </Link>

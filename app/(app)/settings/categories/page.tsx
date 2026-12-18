@@ -21,7 +21,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="카테고리" back="/settings" />
+      <PageHeader title="카테고리" back="/settings?group=ledger" />
       <p className="mb-4 px-1 text-sm text-muted">이름을 바꾸면 지난 내역에도 바뀐 이름으로 보여요.</p>
 
       {error === "delete" && (

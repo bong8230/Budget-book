@@ -10,7 +10,7 @@ export default async function AccountSettingsPage() {
   const { user, members } = await getAppContext();
   return (
     <>
-      <PageHeader title="계정" back="/settings" />
+      <PageHeader title="계정" back="/settings?group=general" />
       <div className="rounded-2xl border border-line bg-surface p-4">
         <p className="text-sm text-muted">{user.email}</p>
         <NameForm current={members.find((m) => m.userId === user.id)?.name ?? ""} />

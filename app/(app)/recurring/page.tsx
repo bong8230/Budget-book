@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { getRecurringStatus, listCategories, listInstallments, listPaymentMethods, listRecurring, suggestRecurring } from "@/lib/db/queries";
-import type { InstallmentStatus, RecurringItem, RecurringStatus, RecurringSuggestion } from "@/lib/db/types";
-import { formatWon, monthKey, monthLabel, todayIso } from "@/components/format";
+import { getRecurringStatus, listCategories, listInstallments, listPaymentMethods, listRecurring, suggestRecurring, listTransactionsRange } from "@/lib/db/queries";
+import { pickableTransactions, recurringFromTransaction, transactionName } from "@/lib/recurring/from-transaction";
+import type { InstallmentStatus, RecurringItem, RecurringStatus, RecurringSuggestion, Transaction } from "@/lib/db/types";
+import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 import { PageHeader } from "@/components/page-header";
 import { ConfirmButton } from "@/components/form-bits";
 import { acceptSuggestionAction, deleteInstallmentAction, deleteRecurringAction } from "../actions";
@@ -31,13 +32,37 @@ const ERRORS: Record<string, string> = {
   suggest: "등록하지 못했어요. 다시 시도해주세요.",
 };
 
-export default async function RecurringPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string }> }) {
-  const { edit, error } = await searchParams;
-  const { db, ledger } = await getAppContext();
-  const month = monthKey();
+export default async function RecurringPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; pick?: string; q?: string; from?: string }> }) {
+  const { edit, error, pick, q, from } = await searchParams;
+  const { db, ledger, startDay } = await getAppContext();
+  const month = currentMonth(startDay);
   const today = todayIso();
+
+  if (pick) {
+    const [{ data: txs }, { data: registered }] = await Promise.all([listTransactionsRange(db, ledger.id, shiftMonth(month, -2), month, startDay), listRecurring(db, ledger.id)]);
+    return <PickTransaction items={pickableTransactions(txs ?? [], registered ?? [], q?.slice(0, 40)).slice(0, 50)} search={q?.slice(0, 40) ?? ""} />;
+  }
+  if (from && /^[0-9a-f-]{36}$/i.test(from)) {
+    const [{ data: tx }, { data: categories }, { data: methods }] = await Promise.all([
+      db.from("transactions").select("*").eq("id", from).eq("ledger_id", ledger.id).maybeSingle<Transaction>(),
+      listCategories(db, ledger.id),
+      listPaymentMethods(db, ledger.id),
+    ]);
+    if (tx) {
+      return (
+        <>
+          <PageHeader title="반복 추가" back="/recurring?pick=1" />
+          <section className="rounded-2xl border border-line bg-surface p-4">
+            <p className="mb-3 text-xs text-muted">고른 내역은 이미 저장돼 있어서 다음 결제일부터 시작해요. 주기와 금액은 바꿀 수 있어요.</p>
+            <RecurringForm key={tx.id} initial={recurringFromTransaction(tx, today)} categories={toOptions(categories ?? [])} paymentMethods={toPaymentOptions(methods ?? [])} />
+          </section>
+        </>
+      );
+    }
+  }
+
   const [statuses, suggestions, { data: all }, { data: categories }, { data: methods }, installments] = await Promise.all([
-    getRecurringStatus(db, ledger.id, month).catch((): RecurringStatus[] => []),
+    getRecurringStatus(db, ledger.id, month, startDay).catch((): RecurringStatus[] => []),
     suggestRecurring(db, ledger.id).catch((): RecurringSuggestion[] => []),
     listRecurring(db, ledger.id),
     listCategories(db, ledger.id),
@@ -52,9 +77,26 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
   const remaining = sorted.filter((s) => !s.matchedTransactionId && s.item.type !== "income");
   const remainingTotal = remaining.reduce((s, r) => s + Number(r.item.amount), 0);
 
+  // 수정은 따로 된 화면으로 보여 준다. 목록 아래 폼만 바뀌면 누른 반응이 보이지 않는다
+  if (editing) {
+    return (
+      <>
+        <PageHeader title={`‘${editing.name}’ 수정`} back="/recurring">
+          <form action={deleteRecurringAction}>
+            <input type="hidden" name="id" value={editing.id} />
+            <ConfirmButton message={`‘${editing.name}’ 반복을 지울까요? 이미 입력한 거래는 남아요.`}>삭제</ConfirmButton>
+          </form>
+        </PageHeader>
+        <section className="rounded-2xl border border-line bg-surface p-4">
+          <RecurringForm key={editing.id} item={editing} categories={toOptions(categories ?? [])} paymentMethods={toPaymentOptions(methods ?? [])} />
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
-      <PageHeader title="반복·할부" back="/" />
+      <PageHeader title="반복·할부" back="/settings?group=money" />
 
       {error && ERRORS[error] && (
         <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
@@ -85,8 +127,12 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                     {done ? "✓" : ""}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <Link href={`/recurring?edit=${s.item.id}#form`} className="block truncate">
+                    <Link href={`/recurring?edit=${s.item.id}`} className="block truncate">
                       {s.item.name}
+                      <span aria-hidden className="text-muted">
+                        {" "}
+                        ›
+                      </span>
                     </Link>
                     <span className={`block text-xs ${overdue ? "text-expense" : "text-muted"}`}>
                       {scheduleLabel(s.item)} · {done ? "처리됨" : overdue ? "예정일 지남" : `${Number(s.dueDate.slice(5, 7))}/${Number(s.dueDate.slice(8))} ${s.item.auto_create ? "자동 등록" : "예정"}`}
@@ -108,6 +154,31 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         )}
         <p className="mt-3 text-xs text-muted">자동 등록 항목은 날짜가 되면 내역에 들어가요. 수동 항목은 이름(키워드)이 같고 금액이 ±10% 안인 거래가 있으면 처리됨으로 바뀌어요.</p>
       </section>
+
+      {items.length > 0 && (
+        <section className="mb-6 rounded-2xl border border-line bg-surface p-4" aria-label="등록된 반복">
+          <h2 className="font-semibold">등록된 반복</h2>
+          <ul className="mt-3 divide-y divide-line">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{item.name}</span>
+                  <span className="tabular block text-xs text-muted">
+                    {scheduleLabel(item)} · {formatWon(Number(item.amount))}
+                  </span>
+                </span>
+                <Link href={`/recurring?edit=${item.id}`} aria-label={`${item.name} 수정`} className="text-sm text-accent">
+                  수정
+                </Link>
+                <form action={deleteRecurringAction}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <ConfirmButton message={`‘${item.name}’ 반복을 지울까요? 이미 입력한 거래는 남아요.`}>삭제</ConfirmButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mb-6 rounded-2xl border border-line bg-surface p-4" aria-label="할부">
         <div className="flex items-baseline justify-between">
@@ -173,22 +244,62 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
       )}
 
       <section id="form" className="scroll-mt-4 rounded-2xl border border-line bg-surface p-4">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-semibold">{editing ? `‘${editing.name}’ 수정` : "반복 추가"}</h2>
-          {editing && (
-            <form action={deleteRecurringAction}>
-              <input type="hidden" name="id" value={editing.id} />
-              <ConfirmButton message={`‘${editing.name}’을(를) 지울까요? 이미 입력한 거래는 남아요.`}>삭제</ConfirmButton>
-            </form>
-          )}
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-semibold">반복 추가</h2>
+          <Link href="/recurring?pick=1" className="rounded-xl border border-accent px-3 py-1.5 text-sm font-semibold text-accent">
+            지출 내역에서 고르기
+          </Link>
         </div>
         <RecurringForm
-          key={editing?.id ?? "new"}
-          item={editing}
           categories={toOptions(categories ?? [])}
           paymentMethods={toPaymentOptions(methods ?? [])}
         />
       </section>
+    </>
+  );
+}
+
+/** 최근 지출에서 하나를 골라 반복으로 등록한다 */
+function PickTransaction({ items, search }: { items: Transaction[]; search: string }) {
+  return (
+    <>
+      <PageHeader title="지출 내역에서 고르기" back="/recurring" />
+      <form action="/recurring" className="mb-3 flex gap-2">
+        <input type="hidden" name="pick" value="1" />
+        <input
+          name="q"
+          type="search"
+          defaultValue={search}
+          aria-label="내역 검색"
+          placeholder="예: 월세, 통신비"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 outline-none focus:border-accent"
+        />
+        <button type="submit" className="h-11 rounded-xl bg-accent px-4 font-semibold text-accent-ink">
+          검색
+        </button>
+      </form>
+      {items.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">최근 3개월 지출에서 고를 내역이 없어요</p>
+      ) : (
+        <ul aria-label="최근 3개월 지출" className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+          {items.map((tx) => (
+            <li key={tx.id}>
+              <Link href={`/recurring?from=${tx.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-surface-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{transactionName(tx)}</span>
+                  <span className="tabular block text-xs text-muted">
+                    {Number(tx.occurred_on.slice(5, 7))}월 {Number(tx.occurred_on.slice(8))}일
+                  </span>
+                </span>
+                <span className="tabular text-sm">{formatWon(Number(tx.amount))}</span>
+                <span aria-hidden className="text-muted">
+                  ›
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

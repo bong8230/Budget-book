@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { authorizedCron } from '@/lib/recurring/cron-auth';
 import { notifyUsers } from '@/lib/push/notify';
 import type { GeneratedRecurring } from '@/lib/db/queries';
@@ -11,6 +11,14 @@ export async function GET(request: Request) {
   if (!secret) return NextResponse.json({ error: 'Cron is not configured' }, { status: 503 });
   if (!authorizedCron(request.headers.get('authorization'), secret)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  after(async () => {
+    try {
+      const { error } = await db.rpc('purge_expired_transaction_trash');
+      if (error) console.error('Transaction trash cleanup failed', error.code);
+    } catch {
+      console.error('Transaction trash cleanup request failed');
+    }
+  });
   const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
   const { data, error } = await db.rpc('generate_due_recurring_all', { until_date: today });
   if (error) return NextResponse.json({ error: 'Unable to generate recurring transactions' }, { status: 500 });

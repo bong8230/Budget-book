@@ -8,7 +8,7 @@ export default async function MemberSettingsPage() {
   const { user, ledger, members } = await getAppContext();
   return (
     <>
-      <PageHeader title="구성원" back="/settings" />
+      <PageHeader title="구성원" back="/settings?group=ledger" />
       <div className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="font-semibold">{ledger.name}</h2>
         <ul className="mt-2 divide-y divide-line text-sm">

@@ -12,7 +12,8 @@ import {
   reserveAiBudget,
   settleAiUsage,
 } from "@/lib/db/queries";
-import type { Category, PaymentMethod, Transaction } from "@/lib/db/types";
+import { normalizeStartDay, periodOf, periodRange } from "@/lib/period";
+import type { Category, Ledger, PaymentMethod, Transaction } from "@/lib/db/types";
 import { capKrw, costKrw } from "@/lib/ai/cost";
 import { askAssistant, type ChatTurn, type Meter } from "@/lib/ai/assistant";
 import { notifyLedger } from "@/lib/push/notify";
@@ -62,10 +63,11 @@ async function loadContext() {
   if (!ledger) return { error: NextResponse.json({ error: "Ledger not found" }, { status: 404 }) } as const;
 
   const today = seoulToday();
-  const month = today.slice(0, 7);
+  const startDay = normalizeStartDay((ledger as Ledger).month_start_day);
+  const month = periodOf(today, startDay);
   const [{ data: budget }, { data: txs }, usage] = await Promise.all([
     getMonthlyBudget(db, ledger.id, `${month}-01`),
-    listTransactions(db, ledger.id, month),
+    listTransactions(db, ledger.id, month, startDay),
     getAiUsageSummary(db, ledger.id, month),
   ]);
   const expense = ((txs ?? []) as Transaction[]).filter((t) => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
@@ -75,6 +77,8 @@ async function loadContext() {
     user,
     ledger,
     today,
+    month,
+    startDay,
     hasBudget: Boolean(budget),
     cap,
     spent: usage.spentKrw,
@@ -165,6 +169,7 @@ export async function POST(request: Request) {
       categories: (categories ?? []) as Category[],
       paymentMethods: (methods ?? []) as PaymentMethod[],
       today: ctx.today,
+      monthRange: ctx.startDay > 1 ? periodRange(ctx.month, ctx.startDay) : undefined,
     },
     history,
     meter,
@@ -187,12 +192,12 @@ export async function POST(request: Request) {
             ? `${result.added.length}건 추가`
             : `${first.type === "income" ? "+" : first.type === "expense" ? "-" : ""}${first.amount.toLocaleString("ko-KR")}원${first.memo ? ` · ${first.memo}` : ""}`,
         // 여러 건은 날짜가 섞일 수 있어 목록으로 연다
-        url: result.added.length > 1 ? `/transactions?month=${first.occurredOn.slice(0, 7)}&view=list` : dayUrl(first.occurredOn),
+        url: result.added.length > 1 ? `/transactions?month=${periodOf(first.occurredOn, ctx.startDay)}&view=list` : dayUrl(first.occurredOn),
       }).catch(() => {}),
     );
   }
 
-  const usage = await getAiUsageSummary(ctx.db, ctx.ledger.id, ctx.today.slice(0, 7)).catch(() => ({ spentKrw: ctx.spent, reservedKrw: 0 }));
+  const usage = await getAiUsageSummary(ctx.db, ctx.ledger.id, ctx.month).catch(() => ({ spentKrw: ctx.spent, reservedKrw: 0 }));
   return NextResponse.json(
     {
       ok: result.ok,

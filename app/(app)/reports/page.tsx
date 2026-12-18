@@ -3,29 +3,29 @@ import { listCategories, listTransactionsRange } from "@/lib/db/queries";
 import { categoryBreakdown, categoryChange, monthlyTotals } from "@/lib/report";
 import type { Transaction } from "@/lib/db/types";
 import { CategoryBars, CategoryChanges, MonthlyBars } from "@/components/report-charts";
-import { formatWon, monthKey, monthLabel, shiftMonth } from "@/components/format";
+import { currentMonth, formatWon, monthLabel, shiftMonth } from "@/components/format";
 
 export const metadata = { title: "리포트 · 우리집 가계부" };
 
 export default async function ReportsPage() {
-  const { db, ledger } = await getAppContext();
-  const current = monthKey();
+  const { db, ledger, startDay } = await getAppContext();
+  const current = currentMonth(startDay);
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(current, i - 5));
   const previous = months[4];
 
   const [{ data: txs }, { data: categories }] = await Promise.all([
-    listTransactionsRange(db, ledger.id, months[0], current),
+    listTransactionsRange(db, ledger.id, months[0], current, startDay),
     listCategories(db, ledger.id),
   ]);
   const rows = ((txs ?? []) as Transaction[]).map((t) => ({ ...t, amount: Number(t.amount) }));
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const label = (id: string | null) => (id && names.get(id)) || "미분류";
 
-  const totals = monthlyTotals(rows, months);
-  const breakdown = categoryBreakdown(rows, current).map((c) => ({ name: label(c.categoryId), amount: c.amount }));
+  const totals = monthlyTotals(rows, months, startDay);
+  const breakdown = categoryBreakdown(rows, current, startDay).map((c) => ({ name: label(c.categoryId), amount: c.amount }));
   const thisExpense = totals[5].expense;
   const lastExpense = totals[4].expense;
-  const changes = categoryChange(rows, current, previous)
+  const changes = categoryChange(rows, current, previous, startDay)
     .map((c) => ({ name: label(c.categoryId), current: c.amount, previous: c.previousAmount }))
     .sort((a, b) => Math.abs(b.current - b.previous) - Math.abs(a.current - a.previous));
   const avg = Math.round(totals.slice(0, 5).reduce((s, t) => s + t.expense, 0) / 5);

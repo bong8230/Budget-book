@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
 import { dayUrl, formatSigned, todayIso } from "@/components/format";
@@ -21,7 +21,6 @@ import {
   deleteInstallment,
   deleteRecurring,
   deleteRule,
-  deleteTransaction,
   generateDueRecurring,
   ignoreImport,
   listCategories,
@@ -38,6 +37,7 @@ import {
   updateRule,
   updateTransaction,
 } from "@/lib/db/queries";
+import { trashTransaction } from "@/lib/db/trash";
 import type { PaymentMethod, RecurringItem, TransactionType } from "@/lib/db/types";
 import { dueDates } from "@/lib/recurring";
 import { parseVoice } from "@/lib/voice/parse";
@@ -197,7 +197,8 @@ export async function createTransactionAction(_: FormState, formData: FormData):
   refreshAll();
   const back = str(formData, "back", 20);
   if (back === "/recurring") redirect("/recurring");
-  redirect(dayUrl(v.occurredOn));
+  // 저장한 뒤 뒤로 가면 입력 화면이 아니라 달력이 나오도록 입력 화면 자리를 바꿔 넣는다
+  redirect(dayUrl(v.occurredOn), RedirectType.replace);
 }
 
 export async function updateTransactionAction(_: FormState, formData: FormData): Promise<FormState> {
@@ -224,17 +225,17 @@ export async function updateTransactionAction(_: FormState, formData: FormData):
   if (error) return { error: "수정하지 못했어요. 다시 시도해주세요" };
   refreshAll();
   const suggest = before ? await ruleSuggestQuery(ctx, ruleKeyword(before.merchant, v.memo), v.categoryId, before.category_id) : "";
-  redirect(`${dayUrl(v.occurredOn)}${suggest ? `&${suggest}` : ""}`);
+  redirect(`${dayUrl(v.occurredOn)}${suggest ? `&${suggest}` : ""}`, RedirectType.replace);
 }
 
 export async function deleteTransactionAction(formData: FormData) {
   const id = requiredId(formData, "id");
   const day = str(formData, "day", 10);
   const { db } = await getAppContext();
-  const { error } = await deleteTransaction(db, id);
+  const { error } = await trashTransaction(db, id);
   if (error) redirect(`/transactions/${id}?error=delete`);
   refreshAll();
-  redirect(/^\d{4}-\d{2}-\d{2}$/.test(day) ? dayUrl(day) : "/transactions");
+  redirect(/^\d{4}-\d{2}-\d{2}$/.test(day) ? dayUrl(day) : "/transactions", RedirectType.replace);
 }
 
 /**
@@ -591,8 +592,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   if (error) return { error: "저장하지 못했어요" };
   if (autoCreate) await generateDueRecurring(ctx.db, ctx.ledger.id);
   refreshAll();
-  if (id) return { go: "/recurring" };
-  return undefined;
+  return { go: "/recurring" };
 }
 
 export async function deleteRecurringAction(formData: FormData) {

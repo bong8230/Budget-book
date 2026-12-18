@@ -14,21 +14,36 @@ const groups: Record<string, string> = {
   '부수입': '부수입 용돈 부업 이자수입 배당금 강의료 원고료',
 };
 
+// 가게 이름이 아닌 물건·음식 이름. 직접 쓴 메모와 말로 입력한 내역에 쓴다.
+// 다른 낱말에 들어가는 한 글자(술, 책, 약, 차)는 넣지 않는다. 길이가 같으면 먼저 적은 것이 이긴다.
+const nouns: [string, string][] = [
+  ['카페·간식', '간식 아이스크림 빙수 호떡 붕어빵 빵 케이크 케익 도넛 쿠키 과자 초콜릿 젤리 사탕 마카롱 와플 음료 음료수 주스 라떼 아메리카노 콜드브루 디저트 콜라 사이다'],
+  ['식비', '갈비 고기 삼겹살 한우 족발 보쌈 곱창 막창 치킨 통닭 피자 햄버거 파스타 돈까스 초밥 우동 국수 냉면 밀면 라면 쫄면 짜장면 짬뽕 탕수육 마라탕 국밥 곰탕 감자탕 설렁탕 샤브샤브 찌개 김밥 분식 떡볶이 엽떡 순대 오뎅 어묵 타코야끼 낙지 쭈꾸미 바지락 꽃게 꽃등심 꽃갈비 꽃빵 샐러드 도시락 반찬 과일 야채 채소 우유 두유 계란 생수 김치 냉동식품 식자재 장보기 이유식 소주 맥주 막걸리 술집 안주'],
+  ['생활', '티슈 휴지 화장지 키친타월 기저귀 분유 젖병 세제 섬유유연제 샴푸 린스 바디워시 비누 치약 칫솔 로션 면도기 생리대 건전지 쓰레기봉투 수세미 고무장갑 행주 마스크 필터 방수패드 옷걸이 장난감 택배비 미용실 이발 네컷 사진관 문화센터 정수기 피시방 pc방 프린트카페 스터디카페 키즈카페 세탁'],
+  ['교통', '주유 주유비 기름값 주차 주차비 톨비 톨게이트 세차 타이어 엔진오일 대리운전 항공권 기차표'],
+  ['주거·통신', '통신비 가스비 전기세 전기료 수도세 수도료 핸드폰요금 휴대폰요금'],
+  ['의료', '병원비 약값 진료비 비타민 영양제 소아과 소아청소년 내과 이비인후과 피부과 안과 정형외과 산부인과 예방접종 감기약'],
+  ['경조사', '꽃 꽃다발 꽃집 화환 선물 축하금'],
+  ['쇼핑', '옷 신발 운동화 가방 티셔츠 바지 원피스 양말 속옷 화장품 가전 가구 이케아 알리익스프레스'],
+  ['식비', '점심 저녁 아침식사 외식 회식 야식'],
+];
 const compact = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-const entries = Object.entries(groups).flatMap(([category, words]) =>
+const toEntries = (list: [string, string][]) => list.flatMap(([category, words]) =>
   words.split(' ').map(word => ({ category, word: compact(word) })),
 ).sort((a, b) => b.word.length - a.word.length);
+const brands = toEntries(Object.entries(groups));
+const entries = toEntries([...Object.entries(groups), ...nouns]);
 
 export function normalizeMerchant(value: string): string {
   const name = value.normalize('NFKC').trim().toLowerCase();
   const base = name.replace(/(?:\s+|\s*\()([가-힣a-z0-9]+(?:지점|점))\)?$/, '');
   if (base !== name) return compact(base);
   const key = compact(name);
-  const brand = entries.find(e => key.startsWith(e.word) && /^[가-힣0-9]+점$/.test(key.slice(e.word.length)));
+  const brand = brands.find(e => key.startsWith(e.word) && /^[가-힣0-9]+점$/.test(key.slice(e.word.length)));
   return brand?.word ?? key;
 }
 
-export function dictionaryCategory(text: string, merchant: string | null, categories: Category[]) {
+export function dictionaryCategory(text: string, merchant: string | null, categories: Pick<Category, 'id' | 'name'>[]) {
   const allowed = new Map(categories.map(c => [c.name, c.id]));
   for (const input of [merchant, text]) {
     if (!input) continue;

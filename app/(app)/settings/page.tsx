@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { getAppContext } from "@/app/_lib/context";
 import { ConfirmButton } from "@/components/form-bits";
-import { formatWon, monthKey, monthLabel } from "@/components/format";
+import { currentMonth, formatWon, monthLabel } from "@/components/format";
+import { PageHeader } from "@/components/page-header";
 import { getMonthlyBudget, listJoinRequests } from "@/lib/db/queries";
 import { DESIGN_COOKIE, designLabels, parseDesign, parseTheme, THEME_COOKIE, themeLabels } from "@/lib/theme";
 import { approveJoinAction, rejectJoinAction } from "../actions";
@@ -11,21 +12,22 @@ export const metadata = { title: "설정 · 우리집 가계부" };
 
 type Row = { href: string; title: string; desc: string };
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
-  const { welcome } = await searchParams;
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ welcome?: string; group?: string }> }) {
+  const { welcome, group: groupId } = await searchParams;
   const store = await cookies();
   const theme = themeLabels[parseTheme(store.get(THEME_COOKIE)?.value)];
   const design = designLabels[parseDesign(store.get(DESIGN_COOKIE)?.value)];
-  const { db, user, ledger, members } = await getAppContext();
-  const month = monthKey();
+  const { db, user, ledger, members, startDay } = await getAppContext();
+  const month = currentMonth(startDay);
   const isOwner = members.find((m) => m.userId === user.id)?.role === "owner";
   const [{ data: budget }, requests] = await Promise.all([
     getMonthlyBudget(db, ledger.id, `${month}-01`),
     isOwner ? listJoinRequests(db, ledger.id).catch(() => []) : Promise.resolve([]),
   ]);
 
-  const groups: { title: string; rows: Row[] }[] = [
+  const groups: { id: string; title: string; rows: Row[] }[] = [
     {
+      id: "general",
       title: "일반",
       rows: [
         { href: "/settings/display", title: "화면 설정", desc: `테마 ${theme} · 디자인 ${design}` },
@@ -34,24 +36,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       ],
     },
     {
+      id: "money",
       title: "금액",
       rows: [
         { href: "/settings/budget", title: "월 예산", desc: `${monthLabel(month)} ${budget ? formatWon(Number(budget.amount)) : "아직 정하지 않았어요"}` },
+        { href: "/settings/month-start", title: "달 시작일", desc: startDay === 1 ? "매달 1일" : `매달 ${startDay}일 (월급날에 맞추기)` },
         { href: "/settings/payment-methods", title: "결제수단", desc: "카드·통장 목록과 알림 키워드" },
         { href: "/recurring", title: "반복·할부", desc: "반복 결제 자동 등록, 진행 중인 할부" },
       ],
     },
     {
+      id: "ledger",
       title: "가계부 관리",
       rows: [
         { href: "/settings/members", title: "구성원", desc: members.length < 2 ? "배우자 초대하기" : members.map((m) => m.name).join(", ") },
         { href: "/settings/categories", title: "카테고리", desc: "지출·수입 카테고리 추가, 이름 바꾸기, 삭제" },
         { href: "/settings/rules", title: "자동 분류 규칙", desc: "가져온 내역을 카테고리로 자동 분류" },
         { href: "/settings/import", title: "자동 가져오기", desc: "은행·카드 알림을 가계부로 보내기" },
+        { href: "/settings/trash", title: "휴지통", desc: "삭제한 내역 복구, 30일 뒤 완전 삭제" },
         { href: "/settings/data", title: "데이터 내보내기", desc: "모든 거래를 CSV 파일로 받기" },
       ],
     },
   ];
+
+  const open = groups.find((g) => g.id === groupId);
+  if (open) {
+    return (
+      <>
+        <PageHeader title={open.title} back="/settings" />
+        <Menu label={`${open.title} 설정`} rows={open.rows} />
+      </>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -93,24 +109,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </ul>
       )}
 
-      {groups.map((group) => (
-        <section key={group.title} aria-label={group.title}>
-          <h2 className="mb-2 px-1 text-sm font-semibold text-muted">{group.title}</h2>
-          <nav aria-label={`${group.title} 설정`} className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-            {group.rows.map((row) => (
-              <Link key={row.href} href={row.href} className="flex items-center justify-between gap-3 px-4 py-3 active:bg-surface-2">
-                <span className="min-w-0">
-                  <span className="block">{row.title}</span>
-                  <span className="block truncate text-xs text-muted">{row.desc}</span>
-                </span>
-                <span aria-hidden className="text-muted">
-                  ›
-                </span>
-              </Link>
-            ))}
-          </nav>
-        </section>
-      ))}
+      <Menu
+        label="설정 그룹"
+        rows={groups.map((g) => ({ href: `/settings?group=${g.id}`, title: g.title, desc: g.rows.map((r) => r.title).join(", ") }))}
+      />
 
       <p className="px-1 pb-2 text-center text-xs text-muted">
         <Link href="/privacy" className="underline">
@@ -118,5 +120,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Link>
       </p>
     </div>
+  );
+}
+
+function Menu({ label, rows }: { label: string; rows: Row[] }) {
+  return (
+    <nav aria-label={label} className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+      {rows.map((row) => (
+        <Link key={row.href} href={row.href} className="flex items-center justify-between gap-3 px-4 py-3 active:bg-surface-2">
+          <span className="min-w-0">
+            <span className="block">{row.title}</span>
+            <span className="block truncate text-xs text-muted">{row.desc}</span>
+          </span>
+          <span aria-hidden className="text-muted">
+            ›
+          </span>
+        </Link>
+      ))}
+    </nav>
   );
 }

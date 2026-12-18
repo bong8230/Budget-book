@@ -1,5 +1,5 @@
 export type TransactionType = 'income' | 'expense' | 'transfer';
-export type Ledger = { id: string; name: string; created_by: string | null; created_at: string };
+export type Ledger = { id: string; name: string; created_by: string | null; created_at: string; month_start_day?: number };
 export type LedgerMember = { ledger_id: string; user_id: string; role: 'owner' | 'member'; display_name: string; joined_at: string };
 export type JoinRequest = { id: string; ledgerId: string; userId: string; displayName: string; status: 'pending' | 'approved' | 'rejected'; createdAt: string; decidedAt: string | null; decidedBy: string | null };
 export type MyJoinRequest = Pick<JoinRequest, 'id' | 'status' | 'createdAt'> & { ledgerName: string };

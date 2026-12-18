@@ -20,7 +20,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title="결제수단" back="/settings" />
+      <PageHeader title="결제수단" back="/settings?group=money" />
       <p className="mb-4 px-1 text-sm text-muted">
         거래에 어떤 카드·통장을 썼는지 표시해요. <b className="text-ink">알림 키워드</b>를 넣으면 가져온 알림에서 자동으로 알아봐요.
       </p>

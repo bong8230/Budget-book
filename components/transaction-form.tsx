@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { suggestForMemo } from "@/lib/categorize/memo";
 import { formatWon, todayIso } from "./format";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
@@ -29,6 +30,8 @@ type Props = {
   hidden?: Record<string, string>;
   /** 새로 입력할 때만: 일시불 / 할부 / 반복 고르기 */
   allowPlans?: boolean;
+  /** 메모별로 전에 고른 카테고리 (memoHistory 의 결과) */
+  memoCategories?: Record<string, string>;
 };
 
 type Plan = "once" | "installment" | "repeat";
@@ -48,11 +51,15 @@ const TYPES = [
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"] as const;
 const MAX_AMOUNT = 9_999_999_999;
 
-export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false }: Props) {
+export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, memoCategories }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState<TransactionFormValues["type"]>(initial?.type ?? "expense");
   const [amount, setAmount] = useState<number>(initial?.amount ?? 0);
   const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
+  const [memo, setMemo] = useState(initial?.memo ?? "");
+  // 고른 카테고리를 다시 눌러 끄면 추천도 쓰지 않는다
+  const [declined, setDeclined] = useState(false);
+  const suggested = categoryId || declined ? null : suggestForMemo(memo, type, categories, memoCategories);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(initial?.paymentMethodId ?? null);
 
   const [plan, setPlan] = useState<Plan>("once");
@@ -81,7 +88,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="amount" value={amount} />
-      <input type="hidden" name="categoryId" value={categoryId ?? ""} />
+      <input type="hidden" name="categoryId" value={categoryId ?? suggested?.id ?? ""} />
       <input type="hidden" name="paymentMethodId" value={paymentMethodId ?? ""} />
       <input type="hidden" name="plan" value={effectivePlan} />
 
@@ -95,6 +102,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
             onClick={() => {
               setType(t.value);
               setCategoryId(null);
+              setDeclined(false);
             }}
             className={`rounded-lg py-2 text-sm font-semibold ${type === t.value ? "bg-surface shadow-sm" : "text-muted"}`}
           >
@@ -117,8 +125,11 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               key={c.id}
               type="button"
               aria-pressed={categoryId === c.id}
-              onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface"}`}
+              onClick={() => {
+                setCategoryId(categoryId === c.id ? null : c.id);
+                setDeclined(categoryId === c.id);
+              }}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : suggested?.id === c.id ? "border-accent bg-surface text-accent" : "border-line bg-surface"}`}
             >
               {c.name}
             </button>
@@ -248,10 +259,27 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
           id="memo"
           name="memo"
           maxLength={200}
-          defaultValue={initial?.memo ?? ""}
+          value={memo}
+          onChange={(e) => {
+            setMemo(e.target.value);
+            setDeclined(false);
+          }}
           placeholder="어디에 썼나요?"
           className="bg-transparent text-right placeholder:text-muted/60"
         />
+        {suggested && (
+          <p role="status" className="col-span-2 flex items-center justify-end gap-2 text-xs text-muted">
+            그대로 저장하면 추천 항목으로 들어가요
+            <button
+              type="button"
+              aria-label={`추천 ${suggested.name} 선택`}
+              onClick={() => setCategoryId(suggested.id)}
+              className="shrink-0 rounded-full border border-accent px-3 py-1 text-sm font-semibold text-accent"
+            >
+              {suggested.name}
+            </button>
+          </p>
+        )}
       </div>
 
       {/* 할부·반복처럼 입력칸이 늘어나도 숫자판과 저장 버튼은 항상 하단 메뉴 위에 보인다 */}

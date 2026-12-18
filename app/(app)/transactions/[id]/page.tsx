@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { getAppContext, memberName } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods } from "@/lib/db/queries";
+import { memoHistory } from "@/lib/categorize/memo";
+import { listCategories, listCategorizedMemos, listPaymentMethods } from "@/lib/db/queries";
 import type { Transaction } from "@/lib/db/types";
 import { TransactionForm } from "@/components/transaction-form";
 import { PageHeader } from "@/components/page-header";
@@ -19,10 +20,11 @@ export default async function EditTransactionPage({
   const { id } = await params;
   const { error } = await searchParams;
   const { db, user, ledger, members } = await getAppContext();
-  const [{ data: tx }, { data: categories }, { data: methods }] = await Promise.all([
+  const [{ data: tx }, { data: categories }, { data: methods }, { data: memos }] = await Promise.all([
     db.from("transactions").select("*").eq("id", id).eq("ledger_id", ledger.id).maybeSingle<Transaction>(),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    listCategorizedMemos(db, ledger.id),
   ]);
   if (!tx) notFound();
 
@@ -32,7 +34,7 @@ export default async function EditTransactionPage({
         <form action={deleteTransactionAction}>
           <input type="hidden" name="id" value={tx.id} />
           <input type="hidden" name="day" value={tx.occurred_on} />
-          <button type="submit" className="text-sm text-expense">
+          <button type="submit" className="text-sm text-expense" title="휴지통으로 이동합니다. 30일 동안 복구할 수 있어요.">
             삭제
           </button>
         </form>
@@ -48,6 +50,7 @@ export default async function EditTransactionPage({
         paymentMethods={toPaymentOptions(methods ?? [])}
         action={updateTransactionAction}
         hidden={{ id: tx.id }}
+        memoCategories={memoHistory(memos ?? [])}
         initial={{
           type: tx.type,
           amount: Number(tx.amount),

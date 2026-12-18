@@ -3,10 +3,12 @@ import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
 import { listCategories, listPaymentMethods, listTransactions } from "@/lib/db/queries";
 import { MonthSwitcher } from "@/components/month-switcher";
-import { TransactionList } from "@/components/transaction-list";
+import { TransactionTable } from "@/components/transaction-table";
 import { MonthCalendar } from "@/components/month-calendar";
 import Link from "next/link";
-import { dayLabel, formatWon, isMonthKey } from "@/components/format";
+import { periodOf } from "@/lib/period";
+import { PageHeader } from "@/components/page-header";
+import { dayUrl, formatWon, isMonthKey, monthLabel } from "@/components/format";
 
 function seoulToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -17,14 +19,14 @@ export const metadata = { title: "내역 · 우리집 가계부" };
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; day?: string; suggest?: string; cat?: string }> }) {
   const { month: raw, view, day: rawDay, suggest, cat } = await searchParams;
   const today = seoulToday();
-  const month = isMonthKey(raw) ? raw : today.slice(0, 7);
   const calendar = view !== "list"; // 기본은 달력
-  // 고른 날짜가 없으면 이번 달은 오늘, 다른 달은 선택 없음
-  const day = rawDay && /^\d{4}-\d{2}-\d{2}$/.test(rawDay) && rawDay.startsWith(month) ? rawDay : today.startsWith(month) ? today : null;
-  const { db, user, ledger, members } = await getAppContext();
+  const { db, user, ledger, members, startDay } = await getAppContext();
+  // 날짜가 있으면 그 날짜가 속한 달을 연다 (달 시작일에 따라 주소의 month 와 다를 수 있다)
+  const pickedDay = rawDay && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawDay) ? rawDay : null;
+  const month = pickedDay ? periodOf(pickedDay, startDay) : isMonthKey(raw) ? raw : periodOf(today, startDay);
 
   const [{ data: txs }, { data: categories }, { data: methods }] = await Promise.all([
-    listTransactions(db, ledger.id, month),
+    listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
   ]);
@@ -41,14 +43,28 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? []);
   const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
 
+  // 달력에서 날짜를 누르면 그날만 펼쳐진 한 달 목록이 열린다. 뒤로 가면 달력으로 돌아간다
+  if (pickedDay) {
+    return (
+      <div key={pickedDay} className="page-enter">
+        <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
+          <span className="tabular text-sm font-semibold">{formatWon(expense)}</span>
+        </PageHeader>
+        {suggest && cat && names.has(cat) && (
+          <div className="mb-4">
+            <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
+          </div>
+        )}
+        <TransactionTable items={rows} openDay={pickedDay} scroll />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {suggest && cat && (categories ?? []).some((c) => c.id === cat) && (
-        <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={(categories ?? []).find((c) => c.id === cat)!.name} />
-      )}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <MonthSwitcher month={month} basePath="/transactions" query={calendar ? undefined : "view=list"} />
+          <MonthSwitcher month={month} startDay={startDay} basePath="/transactions" query={calendar ? undefined : "view=list"} />
         </div>
         <ViewToggle month={month} calendar={calendar} />
       </div>
@@ -90,28 +106,9 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       )}
 
       {calendar ? (
-        <>
-          <MonthCalendar
-            month={month}
-            items={rows}
-            selected={day}
-            today={today}
-            hrefFor={(d) => `/transactions?month=${month}&day=${d}`}
-          />
-          {day && (
-            <section className="space-y-2" aria-live="polite">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm font-semibold">{dayLabel(day)}</h2>
-                <Link href={`/transactions/new?date=${day}`} className="text-sm font-semibold text-accent">
-                  + 이 날 추가
-                </Link>
-              </div>
-              <TransactionList items={rows.filter((r) => r.occurredOn === day)} emptyText="이 날은 내역이 없어요" />
-            </section>
-          )}
-        </>
+        <MonthCalendar month={month} startDay={startDay} items={rows} today={today} hrefFor={dayUrl} />
       ) : (
-        <TransactionList items={rows} emptyText="이 달에는 내역이 없어요" />
+        <TransactionTable items={rows} openDay={rows[0]?.occurredOn ?? null} />
       )}
     </div>
   );

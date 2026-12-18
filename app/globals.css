@@ -273,3 +273,64 @@ body {
     cursor: not-allowed;
   }
 }
+
+/* 누르는 즉시 반응이 보이게 한다 */
+@layer base {
+  a,
+  button,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 120ms;
+  }
+  a:active,
+  button:active:not(:disabled),
+  summary:active {
+    opacity: 0.55;
+  }
+  a[data-pending] {
+    opacity: 0.55;
+  }
+}
+
+.nav-progress {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 0;
+  z-index: 31;
+  width: 40%;
+  height: 3px;
+  border-radius: 3px;
+  background-color: var(--accent);
+  pointer-events: none;
+  animation: nav-progress 1s ease-in-out infinite;
+}
+
+@keyframes nav-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress {
+    width: 100%;
+    animation: none;
+  }
+}
+
+/* 끝난 뒤 transform 을 남기지 않는다. 남기면 안쪽 fixed 요소의 위치가 어긋난다 */
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: page-enter 180ms ease-out;
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

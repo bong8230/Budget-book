@@ -1,3 +1,5 @@
+import { periodOf } from "@/lib/period";
+
 const won = new Intl.NumberFormat("ko-KR");
 
 /** 12300 → "12,300원" */
@@ -30,9 +32,14 @@ export function isMonthKey(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
-/** 그 날짜가 선택된 내역 달력 */
+/** 오늘이 속한 가계부의 달 (달 시작일 반영) */
+export function currentMonth(startDay: number): string {
+  return periodOf(todayIso(), startDay);
+}
+
+/** 그 날짜의 내역 목록. 어느 달인지는 달 시작일을 아는 내역 화면이 정한다 */
 export function dayUrl(isoDate: string): string {
-  return `/transactions?month=${isoDate.slice(0, 7)}&day=${isoDate}`;
+  return `/transactions?day=${isoDate}`;
 }
 
 export function monthLabel(key: string): string {
@@ -40,11 +47,11 @@ export function monthLabel(key: string): string {
   return `${y}년 ${m}월`;
 }
 
-/** "2026-11-11" → "11일 수요일" */
-export function dayLabel(isoDate: string): string {
+/** "2026-11-11" → "11일 수요일", withMonth 면 "11월 11일 수요일" */
+export function dayLabel(isoDate: string, withMonth = false): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   const weekday = new Intl.DateTimeFormat("ko-KR", { weekday: "long" }).format(new Date(y, m - 1, d));
-  return `${d}일 ${weekday}`;
+  return `${withMonth ? `${m}월 ` : ""}${d}일 ${weekday}`;
 }
 
 /** 한국 시간 기준 오늘 "YYYY-MM-DD" */

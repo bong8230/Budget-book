@@ -9,7 +9,7 @@ export default async function DisplaySettingsPage() {
   const store = await cookies();
   return (
     <>
-      <PageHeader title="화면 설정" back="/settings" />
+      <PageHeader title="화면 설정" back="/settings?group=general" />
       <p className="mb-4 px-1 text-sm text-muted">이 기기에만 적용돼요.</p>
       <div className="space-y-6">
         <section>

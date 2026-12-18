@@ -25,6 +25,9 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
     groups.set(item.occurredOn, list);
   }
 
+  // 달 시작일 때문에 두 달에 걸친 목록이면 날짜에 월도 적는다
+  const twoMonths = new Set(items.map((i) => i.occurredOn.slice(0, 7))).size > 1;
+
   return (
     <div className="space-y-4">
       {[...groups.entries()].map(([day, rows]) => {
@@ -32,7 +35,7 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
         return (
           <section key={day}>
             <header className="tabular mb-1.5 flex justify-between px-1 text-xs text-muted">
-              <span>{dayLabel(day)}</span>
+              <span>{dayLabel(day, twoMonths)}</span>
               <span>{net === 0 ? "" : net > 0 ? `+${formatWon(net)}` : `-${formatWon(-net)}`}</span>
             </header>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">

@@ -12,6 +12,7 @@ let bob: TestUser;
 let carol: TestUser;
 let token = "";
 const t = today();
+const todayUrl = `/transactions?day=${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`;
 const md = `${String(t.m).padStart(2, "0")}/${String(t.d).padStart(2, "0")}`;
 
 test.beforeAll(async () => {
@@ -49,12 +50,14 @@ test("가계부를 만들고 이름·예산·결제수단을 정한다", async (
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/settings\?welcome=1/);
 
+  await page.getByRole("link", { name: /^일반/ }).click();
   await page.getByRole("link", { name: /^계정/ }).click();
   await page.getByLabel("내 이름 (배우자에게 보이는 이름)").fill("앨리스");
   await page.getByRole("button", { name: "저장" }).first().click();
 
   await page.goto("/settings");
-  await page.getByRole("link", { name: /월 예산/ }).click();
+  await page.getByRole("link", { name: /^금액/ }).click();
+  await page.getByRole("link", { name: /^월 예산/ }).click();
   await page.getByLabel("월 예산").fill("1000000");
   await page.locator("#budget-amount").press("Enter");
   await expect(page.getByText("저장했어요")).toBeVisible();
@@ -79,9 +82,9 @@ test("직접 입력한 지출이 내역·홈·예산에 반영된다", async ({ 
   await page.getByLabel("메모").fill("점심");
   await page.getByRole("button", { name: "저장" }).click();
 
-  await expect(page).toHaveURL(/\/transactions\?month=/);
+  await expect(page).toHaveURL(/\/transactions\?day=/);
   const row = page.getByRole("link", { name: /점심/ });
-  await expect(row).toContainText("-12,300원");
+  await expect(row).toContainText("12,300원");
   await expect(row).toContainText("신한카드");
 
   await page.goto("/");
@@ -114,7 +117,8 @@ test("입력 화면에서 저장 버튼이 스크롤 없이 보인다", async ({
 test("고른 테마와 디자인이 다시 열어도 유지된다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings");
-  await page.getByRole("link", { name: /화면 설정/ }).click();
+  await page.getByRole("link", { name: /^일반/ }).click();
+  await page.getByRole("link", { name: /^화면 설정/ }).click();
   await page.getByRole("radio", { name: "네이비" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "navy");
   await page.getByRole("radio", { name: "Wise" }).check();
@@ -135,25 +139,68 @@ test("달력 보기: 날짜별 합계와 그날 내역, 그날로 바로 입력"
 
   const iso = `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`;
   const cell = page.getByRole("link", { name: new RegExp(`^${t.d}일, .*지출 12300원`) });
-  await expect(cell).toHaveAttribute("aria-current", "date"); // 이번 달은 오늘이 기본 선택
+  await expect(cell).toHaveAttribute("aria-current", "date"); // 오늘 표시
   await expect(cell).toContainText("-1.2만");
-  await expect(page.getByRole("link", { name: /점심/ })).toContainText("-12,300원");
+  // 날짜를 누르면 그날 목록으로 넘어가고, 뒤로 가기(제스처·버튼)와 화살표로 달력에 돌아온다
+  const calendar = page.getByRole("region", { name: "달력" });
+  await expect(page.getByRole("link", { name: /점심/ })).toHaveCount(0);
+  await cell.click();
+  await expect(page.getByRole("link", { name: /점심/ })).toContainText("12,300원");
+  await expect(calendar).toHaveCount(0);
+  // 날짜 줄을 누르면 접히고, 다시 누르면 펼쳐진다
+  const dayRow = page.locator(`#day-${iso} summary`);
+  await dayRow.click();
+  await expect(page.getByRole("link", { name: /점심/ })).toBeHidden();
+  await dayRow.click();
+  await expect(page.getByRole("link", { name: /점심/ })).toBeVisible();
+  await page.goBack();
+  await expect(calendar).toBeVisible();
+  await cell.click();
+  await page.getByRole("link", { name: "뒤로" }).click();
+  await expect(calendar).toBeVisible();
 
   // 달을 넘겨도 고른 보기가 유지된다
   const prev = t.m === 1 ? `${t.y - 1}-12` : `${t.y}-${String(t.m - 1).padStart(2, "0")}`;
   await page.getByRole("link", { name: "이전 달" }).click();
   await expect(page).toHaveURL(new RegExp(`month=${prev}$`));
   await expect(page.getByRole("region", { name: "달력" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "+ 이 날 추가" })).toHaveCount(0); // 다른 달은 선택 없음
   await views.getByRole("link", { name: "목록" }).click();
   await expect(page).toHaveURL(new RegExp(`month=${prev}&view=list`));
   await page.getByRole("link", { name: "다음 달" }).click();
   await expect(page).toHaveURL(new RegExp(`month=${iso.slice(0, 7)}&view=list`));
+  // 목록은 날짜별로 접혀 있고 하루 지출 합계가 보인다
+  await expect(page.locator(`#day-${iso} summary`)).toContainText("12,300원");
   await views.getByRole("link", { name: "달력" }).click();
 
+  await cell.click();
   await page.getByRole("link", { name: "+ 이 날 추가" }).click();
   await expect(page).toHaveURL(new RegExp(`/transactions/new\\?date=${iso}`));
   await expect(page.locator("#occurredOn")).toHaveValue(iso);
+});
+
+test("달 시작일을 바꾸면 내역의 한 달이 그 날짜부터 시작한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/settings?group=money");
+  await page.getByRole("link", { name: /^달 시작일/ }).click();
+  await page.getByLabel("매달 시작하는 날").selectOption("25");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("저장했어요")).toBeVisible();
+
+  await page.goto("/transactions?month=2026-12");
+  await expect(page.getByText("11월 25일 ~ 12월 24일")).toBeVisible();
+  const calendar = page.getByRole("region", { name: "달력" });
+  await expect(calendar.getByRole("link")).toHaveCount(30);
+  await expect(calendar.getByRole("link").first()).toContainText("11/25");
+  await expect(calendar.getByRole("link").last()).toContainText("24");
+  // 날짜로 열면 그 날짜가 속한 달이 열린다
+  await page.goto("/transactions?day=2026-12-25");
+  await page.getByRole("link", { name: "뒤로" }).click();
+  await expect(page.getByRole("heading", { name: "2027년 1월" })).toBeVisible();
+
+  await page.goto("/settings/month-start");
+  await page.getByLabel("매달 시작하는 날").selectOption("1");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("저장했어요")).toBeVisible();
 });
 
 test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ page, context, baseURL }) => {
@@ -200,8 +247,8 @@ test("가져온 알림: 결제수단 자동 인식 → 규칙 만들기 → 등�
   await page.getByRole("listitem").filter({ hasText: "김밥천국" }).getByRole("button", { name: "등록", exact: true }).click();
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
 
-  await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: /김밥천국/ })).toContainText("-8,500원");
+  await page.goto(todayUrl);
+  await expect(page.getByRole("link", { name: /김밥천국/ })).toContainText("8,500원");
 });
 
 test("규칙이 다음 알림에 자동 적용된다", async ({ page, context, baseURL }) => {
@@ -224,8 +271,8 @@ test("이미 입력한 거래와 같은 알림은 합치기를 제안한다", as
   await card.getByRole("button", { name: /합치기/ }).click();
   await expect(page.getByText("기존 거래와 합쳤어요.")).toBeVisible();
 
-  await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: /-12,300원/ })).toHaveCount(1);
+  await page.goto(todayUrl);
+  await expect(page.getByRole("link", { name: /12,300원/ })).toHaveCount(1);
 });
 
 test("카드대금은 이체로 분류돼 지출·예산에서 빠진다", async ({ page, context, baseURL }) => {
@@ -250,7 +297,7 @@ test("고정지출을 등록하면 홈에 '이번 달 나갈 돈'으로 보인�
   await page.getByLabel("시작일").fill(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-28`);
   await page.getByLabel("날짜가 되면 내역에 자동으로 등록").uncheck();
   await page.getByRole("button", { name: "추가", exact: true }).click();
-  await expect(page.getByRole("link", { name: "넷플릭스" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "넷플릭스", exact: true })).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByText("이번 달 나갈 돈")).toBeVisible();
@@ -282,7 +329,7 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   await expect(page).toHaveURL(/\/join\/waiting/);
   await expect(page.getByRole("heading", { name: "승인을 기다리고 있어요" })).toBeVisible();
   // 승인 전에는 가계부에 들어갈 수 없다
-  await page.goto("/transactions");
+  await page.goto(todayUrl);
   await expect(page).toHaveURL(/\/join\/waiting/);
 
   // 만든 사람(앨리스)이 다른 브라우저에서 승인한다
@@ -293,14 +340,16 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   const request = ownerPage.getByRole("list", { name: "참여 요청" }).getByRole("listitem").filter({ hasText: "밥" });
   await request.getByRole("button", { name: "승인" }).click();
   await expect(request).toHaveCount(0);
+  await ownerPage.goto("/settings/members");
   await expect(ownerPage.getByText("밥").first()).toBeVisible();
   await owner.close();
 
   // 대기 화면이 스스로 가계부로 넘어간다
   await expect(page).toHaveURL(new RegExp(`${baseURL}/?$`), { timeout: 15_000 });
 
-  await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: /점심/ })).toContainText("앨리스");
+  await page.goto(todayUrl);
+  await page.getByRole("link", { name: /점심/ }).click();
+  await expect(page.getByText("앨리스 입력")).toBeVisible();
   await page.goto("/inbox");
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
 
@@ -347,7 +396,7 @@ test("CSV 내보내기는 엑셀 호환 형식이다", async ({ page, context, b
 
 test("내역을 수정하고 삭제할 수 있다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
-  await page.goto("/transactions");
+  await page.goto(todayUrl);
   await page.getByRole("link", { name: /점심/ }).click();
   await expect(page).toHaveURL(/\/transactions\/[0-9a-f-]+/);
   await page.getByLabel("메모").fill("점심 회식");
@@ -385,8 +434,8 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   await expect(plan).toContainText("1/3회");
   await expect(plan).toContainText("200,000원");
 
-  await page.goto("/transactions");
-  await expect(page.getByRole("link", { name: /E2E냉장고 \(1\/3\)/ })).toContainText("-100,000원");
+  await page.goto(todayUrl);
+  await expect(page.getByRole("link", { name: /E2E냉장고 \(1\/3\)/ })).toContainText("100,000원");
 
   // 2주 전부터 매주 반복 → 지난 회차 3번(2주 전, 1주 전, 오늘)이 바로 등록된다
   const start = new Date(Date.now() + 9 * 3600_000 - 14 * 86400_000).toISOString().slice(0, 10);
@@ -402,11 +451,102 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   const res = await page.request.get("/api/export?format=csv");
   expect((await res.text()).split("\n").filter((line) => line.includes("E2E주간커피"))).toHaveLength(3);
 
+  // 등록된 반복을 누르면 수정 화면이 열리고, 목록에서 바로 지울 수 있다
+  await page.goto("/recurring");
+  const repeat = page.getByRole("region", { name: "등록된 반복" }).getByRole("listitem").filter({ hasText: "E2E주간커피" });
+  await repeat.getByRole("link", { name: "E2E주간커피 수정" }).click();
+  await expect(page.getByRole("heading", { name: "‘E2E주간커피’ 수정" })).toBeVisible();
+  await page.getByRole("link", { name: "뒤로" }).click();
+  page.once("dialog", (d) => d.accept());
+  await repeat.getByRole("button", { name: "삭제" }).click();
+  await expect(repeat).toHaveCount(0);
+
+  // 이미 저장한 지출을 골라 반복으로 등록한다. 같은 내역이 또 생기지 않게 다음 결제일부터 시작한다
+  await page.getByRole("link", { name: "지출 내역에서 고르기" }).click();
+  await page.getByRole("searchbox", { name: "내역 검색" }).fill("김밥");
+  await page.getByRole("button", { name: "검색" }).click();
+  await page.getByRole("list", { name: "최근 3개월 지출" }).getByRole("link", { name: /김밥천국/ }).first().click();
+  await expect(page.getByLabel("이름")).toHaveValue(/김밥천국/);
+  await expect(page.getByLabel("금액")).toHaveValue(/^[\d,]+$/);
+  expect(await page.getByLabel("시작일").inputValue() > start).toBe(true);
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  const lunch = page.getByRole("region", { name: "등록된 반복" }).getByRole("listitem").filter({ hasText: "김밥천국" });
+  await expect(lunch).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await lunch.getByRole("button", { name: "삭제" }).click();
+  await expect(lunch).toHaveCount(0);
+
   // 남은 할부 지우기
   await page.goto("/recurring");
   page.once("dialog", (d) => d.accept());
   await plan.getByRole("button", { name: "삭제" }).click();
   await expect(plan).toHaveCount(0);
+});
+
+test("삭제한 내역은 휴지통에서 복구하거나 완전히 지울 수 있다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/transactions/new");
+  await typeAmount(page, "7700");
+  await page.getByLabel("메모").fill("E2E휴지통");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page).toHaveURL(/\/transactions\?day=/);
+  const row = page.getByRole("link", { name: /E2E휴지통/ });
+  const trashed = page.getByRole("listitem").filter({ hasText: "E2E휴지통" });
+  const remove = async () => {
+    await row.click();
+    await page.getByRole("button", { name: "삭제" }).click();
+    await expect(page).toHaveURL(/\/transactions\?day=/);
+    await expect(row).toHaveCount(0);
+  };
+
+  // 다른 기기에서 열어 둔 화면에서도 새로고침 없이 사라진다
+  const other = await context.newPage();
+  await other.goto(todayUrl);
+  await expect(other.getByRole("link", { name: /E2E휴지통/ })).toBeVisible();
+  await other.waitForTimeout(6000); // 실시간 구독이 붙을 시간
+  await remove();
+  await expect(other.getByRole("link", { name: /E2E휴지통/ })).toHaveCount(0, { timeout: 15_000 });
+  await other.close();
+
+  await page.goto("/settings?group=ledger");
+  await page.getByRole("link", { name: /^휴지통/ }).click();
+  await expect(trashed).toContainText("30일 남음");
+  await trashed.getByRole("button", { name: "복구" }).click();
+  await expect(page.getByText("내역을 복구했어요.")).toBeVisible();
+  await expect(trashed).toHaveCount(0);
+
+  await page.goto(todayUrl);
+  await expect(row).toContainText("7,700원");
+  await remove();
+  await page.goto("/settings/trash");
+  page.once("dialog", (d) => d.accept());
+  await trashed.getByRole("button", { name: "완전 삭제" }).click();
+  await expect(page.getByText("내역을 완전히 삭제했어요.")).toBeVisible();
+  await expect(trashed).toHaveCount(0);
+});
+
+test("메모를 쓰면 카테고리를 추천하고, 고르지 않으면 추천대로 저장한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/transactions/new");
+  await typeAmount(page, "3300");
+  await page.getByLabel("메모").fill("E2E 꽃");
+  await expect(page.getByRole("button", { name: "추천 경조사 선택" })).toBeVisible();
+  await page.getByLabel("메모").fill("E2E 물티슈");
+  const suggestion = page.getByRole("button", { name: "추천 생활 선택" });
+  await expect(suggestion).toBeVisible();
+
+  // 누르면 확정되고, 다시 끄면 추천도 사라진다
+  const chip = page.getByRole("button", { name: "생활", exact: true });
+  await suggestion.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(suggestion).toHaveCount(0);
+  await chip.click();
+  await expect(suggestion).toHaveCount(0);
+
+  await page.getByLabel("메모").fill("E2E 물티슈 2팩");
+  await expect(suggestion).toBeVisible();
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("link", { name: /E2E 물티슈 2팩/ })).toContainText("생활");
 });
 
 test("카테고리를 추가하고 이름을 바꾸고 지울 수 있다", async ({ page, context, baseURL }) => {
@@ -444,7 +584,7 @@ test("말이나 글로 쓴 문장이 바로 내역에 추가된다 (AI 없이)",
   await box.getByRole("button", { name: "추가", exact: true }).click();
   await expect(box.getByRole("status")).toContainText("3,000원");
   await expect(box.getByRole("status")).toContainText("추가했어요");
-  await page.goto("/transactions");
+  await page.goto(todayUrl);
   await expect(page.getByText("E2E마트").first()).toBeVisible();
 
   await box.page().goto("/");
@@ -466,7 +606,7 @@ test("카테고리를 고치면 규칙을 제안하고, 다음부터 그 가게�
   await signIn(context, alice, baseURL!);
   await page.goto("/");
   const box = page.getByRole("region", { name: "말로 추가" });
-  await box.getByLabel("말로 내역 추가").fill("E2E분식집에서 7천원 결제했어");
+  await box.getByLabel("말로 내역 추가").fill("E2E동네상점에서 7천원 결제했어");
   await box.getByRole("button", { name: "추가", exact: true }).click();
   await expect(box.getByRole("status")).toContainText("미분류");
 
@@ -475,13 +615,13 @@ test("카테고리를 고치면 규칙을 제안하고, 다음부터 그 가게�
   await page.getByRole("button", { name: "생활", exact: true }).click();
   await page.getByRole("button", { name: "저장" }).click();
   const card = page.getByRole("region", { name: "분류 규칙 제안" });
-  await expect(card).toContainText("E2E분식집");
+  await expect(card).toContainText("E2E동네상점");
   await card.getByRole("button", { name: "규칙 만들기" }).click();
   await expect(card).toHaveCount(0);
   await expect(page).not.toHaveURL(/suggest=/);
 
   await page.goto("/");
-  await box.getByLabel("말로 내역 추가").fill("E2E분식집에서 8천원 결제했어");
+  await box.getByLabel("말로 내역 추가").fill("E2E동네상점에서 8천원 결제했어");
   await box.getByRole("button", { name: "추가", exact: true }).click();
   await expect(box.getByRole("status")).toContainText("생활");
 });
@@ -491,6 +631,7 @@ test("탈퇴하면 로그인 화면으로 가고 계정이 지워진다", async 
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/onboarding/); // carol 은 가계부가 없음
   await page.getByRole("button", { name: "만들기" }).click();
+  await page.getByRole("link", { name: /^일반/ }).click();
   await page.getByRole("link", { name: /^계정/ }).click();
   await page.getByRole("button", { name: "회원 탈퇴" }).click();
   await page.getByLabel(/탈퇴/).fill("탈퇴");

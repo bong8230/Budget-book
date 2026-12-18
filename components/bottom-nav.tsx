@@ -22,6 +22,7 @@ export function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
             <li key={href}>
               <Link
                 href={href}
+                prefetch
                 aria-current={active ? "page" : undefined}
                 className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "text-muted"}`}
               >

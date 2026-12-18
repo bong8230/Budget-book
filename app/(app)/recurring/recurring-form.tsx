@@ -10,21 +10,23 @@ import { todayIso } from "@/components/format";
 
 const fmt = new Intl.NumberFormat("ko-KR");
 
-type Props = { item?: RecurringItem; categories: CategoryOption[]; paymentMethods: PaymentOption[] };
+/** initial: 고른 내역으로 미리 채울 값 (새로 추가) */
+type Props = { item?: RecurringItem; initial?: Partial<RecurringItem>; categories: CategoryOption[]; paymentMethods: PaymentOption[] };
 
-export function RecurringForm({ item, categories, paymentMethods }: Props) {
+export function RecurringForm({ item, initial, categories, paymentMethods }: Props) {
+  const values = item ?? initial;
   const [state, action] = useActionState(saveRecurringAction, undefined);
   useGo(state);
-  const [type, setType] = useState<string>(item?.type ?? "expense");
-  const [amount, setAmount] = useState(item ? fmt.format(Number(item.amount)) : "");
-  const [endMode, setEndMode] = useState(item?.end_date ? "date" : item?.max_count ? "count" : "none");
+  const [type, setType] = useState<string>(values?.type ?? "expense");
+  const [amount, setAmount] = useState(values?.amount ? fmt.format(Number(values.amount)) : "");
+  const [endMode, setEndMode] = useState(values?.end_date ? "date" : values?.max_count ? "count" : "none");
   const visible = type === "transfer" ? [] : categories.filter((c) => c.type === type);
 
   return (
     <form action={action} className="space-y-3">
       {item && <input type="hidden" name="id" value={item.id} />}
       <Field label="이름" htmlFor="rc-name">
-        <input id="rc-name" name="name" required maxLength={40} defaultValue={item?.name} placeholder="예: 월세, 넷플릭스" className={inputClass} />
+        <input id="rc-name" name="name" required maxLength={40} defaultValue={values?.name} placeholder="예: 월세, 넷플릭스" className={inputClass} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="금액" htmlFor="rc-amount">
@@ -42,7 +44,7 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
           />
         </Field>
         <Field label="주기" htmlFor="rc-frequency">
-          <select id="rc-frequency" name="frequency" defaultValue={item?.frequency ?? "monthly"} className={inputClass}>
+          <select id="rc-frequency" name="frequency" defaultValue={values?.frequency ?? "monthly"} className={inputClass}>
             <option value="weekly">매주</option>
             <option value="monthly">매달</option>
             <option value="yearly">매년</option>
@@ -51,7 +53,7 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="시작일" htmlFor="rc-start">
-          <input id="rc-start" name="startDate" type="date" required defaultValue={item?.start_date ?? todayIso()} className={inputClass} />
+          <input id="rc-start" name="startDate" type="date" required defaultValue={values?.start_date ?? todayIso()} className={inputClass} />
         </Field>
         <Field label="끝" htmlFor="rc-end-mode">
           <select id="rc-end-mode" name="endMode" value={endMode} onChange={(e) => setEndMode(e.target.value)} className={inputClass}>
@@ -63,12 +65,12 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
       </div>
       {endMode === "date" && (
         <Field label="끝나는 날" htmlFor="rc-end-date">
-          <input id="rc-end-date" name="endDate" type="date" required defaultValue={item?.end_date ?? ""} className={inputClass} />
+          <input id="rc-end-date" name="endDate" type="date" required defaultValue={values?.end_date ?? ""} className={inputClass} />
         </Field>
       )}
       {endMode === "count" && (
         <Field label="횟수" htmlFor="rc-max-count">
-          <input id="rc-max-count" name="maxCount" type="number" inputMode="numeric" min={1} max={600} required defaultValue={item?.max_count ?? 12} className={inputClass} />
+          <input id="rc-max-count" name="maxCount" type="number" inputMode="numeric" min={1} max={600} required defaultValue={values?.max_count ?? 12} className={inputClass} />
         </Field>
       )}
       <label className="flex items-center gap-2 text-sm">
@@ -84,7 +86,7 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
       </Field>
       {visible.length > 0 && (
         <Field label="카테고리" htmlFor="rc-category">
-          <select id="rc-category" name="categoryId" defaultValue={item?.category_id ?? ""} className={inputClass}>
+          <select id="rc-category" name="categoryId" defaultValue={values?.category_id ?? ""} className={inputClass}>
             <option value="">정하지 않음</option>
             {visible.map((c) => (
               <option key={c.id} value={c.id}>
@@ -96,7 +98,7 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
       )}
       {paymentMethods.length > 0 && (
         <Field label="결제수단" htmlFor="rc-pm">
-          <select id="rc-pm" name="paymentMethodId" defaultValue={item?.payment_method_id ?? ""} className={inputClass}>
+          <select id="rc-pm" name="paymentMethodId" defaultValue={values?.payment_method_id ?? ""} className={inputClass}>
             <option value="">정하지 않음</option>
             {paymentMethods.map((p) => (
               <option key={p.id} value={p.id}>
@@ -107,11 +109,11 @@ export function RecurringForm({ item, categories, paymentMethods }: Props) {
         </Field>
       )}
       <Field label="알아볼 키워드" htmlFor="rc-keyword" hint="거래 메모나 가맹점에 이 글자가 있으면 처리된 것으로 봐요. 비우면 이름을 써요.">
-        <input id="rc-keyword" name="keyword" maxLength={40} defaultValue={item?.keyword} className={inputClass} />
+        <input id="rc-keyword" name="keyword" maxLength={40} defaultValue={values?.keyword} className={inputClass} />
       </Field>
       <FormError error={state?.error} />
       <SubmitButton>{item ? "수정 저장" : "추가"}</SubmitButton>
-      {item && (
+      {values && (
         <Link href="/recurring" className="block text-center text-sm text-muted">
           취소
         </Link>

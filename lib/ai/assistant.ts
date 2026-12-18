@@ -58,6 +58,8 @@ export type AssistantContext = {
   categories: Category[];
   paymentMethods: PaymentMethod[];
   today: string; // YYYY-MM-DD (서울)
+  /** 가계부의 달 시작일이 1일이 아닐 때만: '이번 달'의 실제 기간 */
+  monthRange?: { from: string; to: string };
 };
 
 export type AssistantResult =
@@ -311,7 +313,7 @@ export async function askAssistant(ctx: AssistantContext, history: ChatTurn[], m
   const gate: Gate = { amounts: new AmountBudget(amountCandidates(last.text)), allowAuto: asksToRecord(last.text), tainted: false };
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     ...prior,
-    { role: "user", content: `[오늘: ${ctx.today}]\n${last.text}` },
+    { role: "user", content: `[오늘: ${ctx.today}]${ctx.monthRange ? `[이번 달: ${ctx.monthRange.from} ~ ${ctx.monthRange.to}]` : ""}\n${last.text}` },
   ];
 
   for (let round = 0; round < MAX_ROUNDS; round++) {

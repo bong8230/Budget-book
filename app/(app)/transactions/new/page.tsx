@@ -1,6 +1,7 @@
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods } from "@/lib/db/queries";
+import { memoHistory } from "@/lib/categorize/memo";
+import { listCategories, listCategorizedMemos, listPaymentMethods } from "@/lib/db/queries";
 import type { RecurringItem } from "@/lib/db/types";
 import { TransactionForm, type TransactionFormValues } from "@/components/transaction-form";
 import { PageHeader } from "@/components/page-header";
@@ -13,9 +14,10 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export default async function NewTransactionPage({ searchParams }: { searchParams: Promise<{ recurring?: string; date?: string }> }) {
   const { recurring: recurringId, date } = await searchParams;
   const { db, ledger } = await getAppContext();
-  const [{ data: categories }, { data: methods }, recurring] = await Promise.all([
+  const [{ data: categories }, { data: methods }, { data: memos }, recurring] = await Promise.all([
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    listCategorizedMemos(db, ledger.id),
     recurringId && UUID.test(recurringId)
       ? db.from("recurring_items").select("*").eq("id", recurringId).eq("ledger_id", ledger.id).maybeSingle<RecurringItem>()
       : Promise.resolve({ data: null }),
@@ -44,6 +46,7 @@ export default async function NewTransactionPage({ searchParams }: { searchParam
         paymentMethods={toPaymentOptions(methods ?? [])}
         action={createTransactionAction}
         allowPlans={!item}
+        memoCategories={memoHistory(memos ?? [])}
         initial={initial}
         hidden={item ? { back: "/recurring" } : undefined}
       />

@@ -24,7 +24,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="자동 분류 규칙" back="/settings">
+      <PageHeader title="자동 분류 규칙" back="/settings?group=ledger">
         <Link href="/settings/rules/new" className="text-sm font-semibold text-accent">
           추가
         </Link>

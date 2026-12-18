@@ -1,3 +1,4 @@
+import { periodRange } from '@/lib/period';
 import type { RecurringItem, RecurringStatus, RecurringSuggestion, Transaction } from '@/lib/db/types';
 const normalized = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 /** Return each occurrence in the inclusive range; count limits start at the schedule's first occurrence. */
@@ -26,15 +27,14 @@ export function dueDates(item: RecurringItem, from: string, to: string): string[
   }
   return dates;
 }
-export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string): RecurringStatus[] {
+export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string, startDay = 1): RecurringStatus[] {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Expected YYYY-MM');
-  const [year, m] = month.split('-').map(Number);
-  const last = `${month}-${String(new Date(Date.UTC(year, m, 0)).getUTCDate()).padStart(2,'0')}`;
-  return items.filter(item => item.active).flatMap(item => dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? `${month}-01` }, `${month}-01`, last).map(dueDate => {
+  const { from, to } = periodRange(month, startDay);
+  return items.filter(item => item.active).flatMap(item => dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).map(dueDate => {
     const keyword = normalized(item.keyword);
     const nextWeek = new Date(`${dueDate}T00:00:00Z`); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
     const match = transactions.find(tx => tx.recurring_item_id === item.id && tx.occurred_on === dueDate) ?? transactions.find(tx => {
-      const inPeriod = item.frequency === 'weekly' ? tx.occurred_on >= dueDate && tx.occurred_on < nextWeek.toISOString().slice(0, 10) : tx.occurred_on.startsWith(`${month}-`);
+      const inPeriod = item.frequency === 'weekly' ? tx.occurred_on >= dueDate && tx.occurred_on < nextWeek.toISOString().slice(0, 10) : tx.occurred_on >= from && tx.occurred_on <= to;
       return !tx.recurring_item_id && inPeriod && tx.type === item.type && keyword.length > 0 && normalized(`${tx.memo} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(tx.amount - item.amount) <= item.amount * 0.1;
     });
     return { item, dueDate, matchedTransactionId: match?.id ?? null };

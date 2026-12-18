@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { memoParts } from "@/lib/report/memo-parts";
+import { formatWon } from "./format";
+import { ScrollToDay } from "./scroll-to-day";
+import type { TransactionRow } from "./transaction-list";
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** "2026-12-14" → "12.14 (월)" */
+function dateLabel(day: string): string {
+  return `${day.slice(5).replace("-", ".")} (${WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
+}
+
+/** 한 달 목록: 날짜마다 합계를 보여 주고 openDay 만 펼친다. 나머지는 누르면 펼쳐진다 */
+export function TransactionTable({ items, openDay, scroll = false }: { items: TransactionRow[]; openDay: string | null; scroll?: boolean }) {
+  const days = new Map<string, (TransactionRow & ReturnType<typeof memoParts>)[]>();
+  if (openDay) days.set(openDay, []); // 내역이 없는 날을 골라도 자리를 보여 준다
+  for (const item of items) days.set(item.occurredOn, [...(days.get(item.occurredOn) ?? []), { ...item, ...memoParts(item.memo) }]);
+  if (days.size === 0) {
+    return <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">이 달에는 내역이 없어요</p>;
+  }
+
+  return (
+    <div className="-mx-2">
+      {scroll && openDay && <ScrollToDay day={openDay} />}
+      {[...days]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([day, rows]) => {
+          const total = (type: TransactionRow["type"]) => rows.reduce((sum, r) => sum + (r.type === type ? r.amount : 0), 0);
+          const [income, expense] = [total("income"), total("expense")];
+          // 늦은 시간이 위로. 시간을 모르는 내역은 아래에 둔다
+          const sorted = rows.toSorted((a, b) => (b.time ?? "").localeCompare(a.time ?? ""));
+          return (
+            // 키에 openDay 를 넣어 다른 날짜를 고르고 들어오면 펼친 상태를 새로 정한다
+            <details key={`${day}-${day === openDay}`} id={`day-${day}`} open={day === openDay} className="group scroll-mt-16 border-b border-line">
+              <summary className="tabular flex min-h-12 list-none items-center justify-between gap-3 pr-2 [&::-webkit-details-marker]:hidden">
+                <span className="rounded-full bg-surface-2 px-3.5 py-1 text-sm group-open:font-semibold">{dateLabel(day)}</span>
+                <span className="flex items-center gap-3 text-[15px] group-open:font-semibold">
+                  {income > 0 && <span className="text-income">+{formatWon(income)}</span>}
+                  {expense > 0 && <span>{formatWon(expense)}</span>}
+                  <span aria-hidden className="text-muted transition-transform group-open:rotate-90">
+                    ›
+                  </span>
+                </span>
+              </summary>
+              <ul className="divide-y divide-line border-t border-line">
+                {sorted.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/transactions/${r.id}`}
+                      className="tabular grid min-h-11 grid-cols-[2.5rem_4.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 text-sm active:bg-surface-2"
+                    >
+                      <span className="text-muted">{r.time}</span>
+                      <span className="truncate text-muted">{r.paymentMethodName ?? r.detail}</span>
+                      <span className="truncate">
+                        {r.name || "내역"} <span className="text-xs text-muted">{r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류")}</span>
+                      </span>
+                      <span className={r.type === "income" ? "text-income" : r.type === "transfer" ? "text-muted" : ""}>
+                        {r.type === "income" ? "+" : ""}
+                        {formatWon(r.amount)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+                <li className="flex items-center justify-between px-2 text-sm">
+                  <span className="text-muted">{rows.length === 0 ? "이 날은 내역이 없어요" : ""}</span>
+                  <Link href={`/transactions/new?date=${day}`} className="py-3 font-semibold text-accent">
+                    + 이 날 추가
+                  </Link>
+                </li>
+              </ul>
+            </details>
+          );
+        })}
+    </div>
+  );
+}
