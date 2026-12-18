@@ -4,19 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { recordVoiceAction, type VoiceState } from "@/app/(app)/actions";
-
-/* 브라우저 음성 인식(Web Speech API) 최소 타입 */
-type Recognition = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-};
-type RecognitionCtor = new () => Recognition;
+import { startRecognition, type RecognitionCtor, type RecognitionSession } from "@/lib/voice/recognition";
 
 function getRecognition(): RecognitionCtor | null {
   if (typeof window === "undefined") return null;
@@ -42,7 +30,7 @@ export function VoiceAdd({ autoStart = false, large = false }: { autoStart?: boo
   const [micError, setMicError] = useState<string | null>(null);
   const [supported, setSupported] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const recRef = useRef<Recognition | null>(null);
+  const sessionRef = useRef<RecognitionSession | null>(null);
 
   useEffect(() => {
     setSupported(getRecognition() !== null);
@@ -56,48 +44,38 @@ export function VoiceAdd({ autoStart = false, large = false }: { autoStart?: boo
   function listen() {
     const Ctor = getRecognition();
     if (!Ctor) return;
-    if (listening) {
-      recRef.current?.stop();
+    if (sessionRef.current) {
+      sessionRef.current.stop();
       return;
     }
     setMicError(null);
-    const rec = new Ctor();
-    rec.lang = "ko-KR";
-    rec.interimResults = true;
-    rec.continuous = false;
-    let finalText = "";
-    rec.onresult = (e) => {
-      let interim = "";
-      finalText = "";
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
-      }
-      setText((finalText || interim).trim());
-    };
-    rec.onerror = (e) => setMicError(MIC_ERRORS[e.error] ?? "음성 인식에 실패했어요. 다시 시도해주세요.");
-    rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
-      if (finalText.trim()) {
-        setText(finalText.trim());
-        // 상태 반영 뒤 제출
-        setTimeout(() => formRef.current?.requestSubmit(), 0);
-      }
-    };
-    recRef.current = rec;
-    try {
-      rec.start();
-      setListening(true);
-    } catch {
+    const session = startRecognition(Ctor, {
+      onText: setText,
+      onError: (code) => setMicError(MIC_ERRORS[code] ?? "음성 인식에 실패했어요. 다시 시도해주세요."),
+      onEnd: (finalText) => {
+        setListening(false);
+        sessionRef.current = null;
+        if (finalText) {
+          setText(finalText);
+          // 상태 반영 뒤 제출
+          setTimeout(() => formRef.current?.requestSubmit(), 0);
+        }
+      },
+    });
+    if (!session) {
       setMicError("음성 인식을 시작하지 못했어요. 다시 눌러주세요.");
+      return;
     }
+    sessionRef.current = session;
+    setListening(true);
   }
 
   useEffect(() => {
     if (autoStart && getRecognition()) listen();
-    return () => recRef.current?.stop();
+    return () => {
+      sessionRef.current?.cancel();
+      sessionRef.current = null;
+    };
     // 처음 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
