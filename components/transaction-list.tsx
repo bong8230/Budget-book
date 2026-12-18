@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { dayLabel, formatSigned, formatWon } from "./format";
+import { formatSigned } from "./format";
 
 export type TransactionRow = {
   id: string;
@@ -13,58 +13,49 @@ export type TransactionRow = {
   fromImport?: boolean;
 };
 
+const weekday = new Intl.DateTimeFormat("ko-KR", { weekday: "short", timeZone: "UTC" });
+
+/** 최근 내역. 왼쪽 날짜는 그날 첫 줄에만 적는다 */
 export function TransactionList({ items, emptyText = "아직 내역이 없어요" }: { items: TransactionRow[]; emptyText?: string }) {
   if (items.length === 0) {
     return <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">{emptyText}</p>;
   }
-
-  const groups = new Map<string, TransactionRow[]>();
-  for (const item of items) {
-    const list = groups.get(item.occurredOn) ?? [];
-    list.push(item);
-    groups.set(item.occurredOn, list);
-  }
-
-  // 달 시작일 때문에 두 달에 걸친 목록이면 날짜에 월도 적는다
-  const twoMonths = new Set(items.map((i) => i.occurredOn.slice(0, 7))).size > 1;
-
   return (
-    <div className="space-y-4">
-      {[...groups.entries()].map(([day, rows]) => {
-        const net = rows.reduce((sum, r) => sum + (r.type === "income" ? r.amount : r.type === "expense" ? -r.amount : 0), 0);
+    <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+      {items.map((r, i) => {
+        const newDay = items[i - 1]?.occurredOn !== r.occurredOn;
+        const [, month, day] = r.occurredOn.split("-").map(Number);
+        const category = r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류");
         return (
-          <section key={day}>
-            <header className="tabular mb-1.5 flex justify-between px-1 text-xs text-muted">
-              <span>{dayLabel(day, twoMonths)}</span>
-              <span>{net === 0 ? "" : net > 0 ? `+${formatWon(net)}` : `-${formatWon(-net)}`}</span>
-            </header>
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-              {rows.map((r) => (
-                <li key={r.id}>
-                  <Link href={`/transactions/${r.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-surface-2">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-muted">
-                      {(r.categoryName ?? (r.type === "transfer" ? "이체" : "기타")).slice(0, 1)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px]">{r.memo || r.categoryName || "내역"}</span>
-                      <span className="block truncate text-xs text-muted">
-                        {r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류")}
-                        {r.paymentMethodName ? ` · ${r.paymentMethodName}` : ""} · {r.authorName}
-                        {r.fromImport ? " · 자동" : ""}
-                      </span>
-                    </span>
-                    <span
-                      className={`tabular shrink-0 font-semibold ${r.type === "income" ? "text-income" : r.type === "expense" ? "text-ink" : "text-muted"}`}
-                    >
-                      {formatSigned(r.amount, r.type)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <li key={r.id} className={newDay && i > 0 ? "border-t border-line" : ""}>
+            <Link href={`/transactions/${r.id}`} className="flex items-stretch gap-3 pl-4 active:bg-surface-2">
+              <span className="tabular w-8 shrink-0 pt-3 text-center">
+                <span className={newDay ? "" : "sr-only"}>
+                  <span className="sr-only">{month}월 </span>
+                  <span className="block text-lg leading-5 font-bold">
+                    {day}
+                    <span className="sr-only">일</span>
+                  </span>
+                  <span className="block text-xs text-muted">{weekday.format(new Date(`${r.occurredOn}T00:00:00Z`))}</span>
+                </span>
+              </span>
+              <span className={`flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 ${!newDay ? "border-t border-line" : ""}`}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px]">{r.memo || r.categoryName || "내역"}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {category}
+                    {r.paymentMethodName ? ` · ${r.paymentMethodName}` : ""} · {r.authorName}
+                    {r.fromImport ? " · 자동" : ""}
+                  </span>
+                </span>
+                <span className={`tabular shrink-0 font-semibold ${r.type === "income" ? "text-income" : r.type === "expense" ? "text-ink" : "text-muted"}`}>
+                  {formatSigned(r.amount, r.type)}
+                </span>
+              </span>
+            </Link>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

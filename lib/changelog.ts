@@ -6,6 +6,15 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-19",
+    changes: [
+      "홈에서 이번 달에 하루 얼마씩 쓸 수 있는지 표시, 예산 막대에 오늘 위치 표시",
+      "리포트에서 지난달들도 볼 수 있고, 이번 달은 지난달 같은 날짜까지와 비교",
+      "내역 입력에서 카테고리를 한눈에 보고, 날짜를 어제·오늘 버튼으로 선택",
+    ],
+  },
+  {
     version: "1.3.1",
     date: "2026-12-19",
     changes: ["설정에 버전과 바뀐 내용을 보여 주는 화면 추가"],

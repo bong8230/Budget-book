@@ -108,7 +108,7 @@ export function VoiceAdd({ autoStart = false, large = false }: { autoStart?: boo
             <MicIcon />
           </button>
         )}
-        <SendButton disabled={!text.trim() || listening} large={large} />
+        {text.trim() && !listening && <SendButton large={large} />}
       </form>
       {micError && (
         <p role="alert" className="text-sm text-expense">
@@ -135,13 +135,13 @@ export function VoiceAdd({ autoStart = false, large = false }: { autoStart?: boo
   );
 }
 
-function SendButton({ disabled, large }: { disabled: boolean; large: boolean }) {
+function SendButton({ large }: { large: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={disabled || pending}
-      className={`shrink-0 rounded-xl border border-line px-4 font-semibold disabled:opacity-40 ${large ? "h-14" : "h-12"}`}
+      disabled={pending}
+      className={`shrink-0 rounded-xl border border-line bg-surface px-4 font-semibold disabled:opacity-40 ${large ? "h-14" : "h-12"}`}
     >
       {pending ? "추가 중…" : "추가"}
     </button>

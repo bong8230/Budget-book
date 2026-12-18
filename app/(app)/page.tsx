@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
 import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethods, listPendingImports, listTransactions } from "@/lib/db/queries";
+import { periodProgress } from "@/lib/period";
 import { BudgetGauge } from "@/components/budget-gauge";
 import { TransactionList } from "@/components/transaction-list";
 import { VoiceAdd } from "@/components/voice-add";
@@ -21,7 +22,9 @@ export default async function HomePage() {
   ]);
   const upcoming = recurring.filter((r) => !r.matchedTransactionId && r.item.type !== "income");
   const upcomingTotal = upcoming.reduce((s, r) => s + Number(r.item.amount), 0);
+  const reserved = upcoming.filter((r) => r.item.type === "expense").reduce((s, r) => s + Number(r.item.amount), 0);
   const today = todayIso();
+  const progress = periodProgress(today, month, startDay);
 
   const transactions = txs ?? [];
   const { income, expense } = sumByType(transactions);
@@ -35,21 +38,10 @@ export default async function HomePage() {
         <span className="text-sm text-muted">{monthLabel(month)}</span>
       </header>
 
-      <section aria-label="말로 추가" className="rounded-2xl border border-line bg-surface p-3">
+      <BudgetGauge limit={budget ? Number(budget.amount) : null} spent={expense} income={income} reserved={reserved} daysLeft={progress.left} elapsed={progress.elapsed / progress.total} />
+
+      <section aria-label="말로 추가">
         <VoiceAdd />
-      </section>
-
-      <BudgetGauge limit={budget ? Number(budget.amount) : null} spent={expense} />
-
-      <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-xs text-muted">수입</p>
-          <p className="tabular mt-1 font-bold text-income">{formatWon(income)}</p>
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-xs text-muted">지출</p>
-          <p className="tabular mt-1 font-bold">{formatWon(expense)}</p>
-        </div>
       </section>
 
       {pendingCount > 0 && (

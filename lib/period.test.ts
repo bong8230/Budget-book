@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStartDay, periodLabel, periodOf, periodRange } from "./period";
+import { normalizeStartDay, nthDay, periodLabel, periodOf, periodProgress, periodRange } from "./period";
 
 describe("달 시작일", () => {
   it("1일이면 달력의 한 달과 같다", () => {
@@ -35,5 +35,21 @@ describe("달 시작일", () => {
   it("잘못된 시작일은 1일로 본다", () => {
     for (const v of [undefined, null, 0, 29, 1.5, "x"]) expect(normalizeStartDay(v)).toBe(1);
     expect(normalizeStartDay(25)).toBe(25);
+  });
+});
+
+describe("달 진행", () => {
+  it("오늘을 포함해 남은 날을 센다", () => {
+    expect(periodProgress("2026-12-19", "2026-12")).toEqual({ elapsed: 19, left: 13, total: 31 });
+    expect(periodProgress("2026-12-31", "2026-12")).toEqual({ elapsed: 31, left: 1, total: 31 });
+    expect(periodProgress("2026-12-01", "2026-12")).toEqual({ elapsed: 1, left: 31, total: 31 });
+  });
+  it("시작일이 25일이면 25일이 첫날이다", () => {
+    expect(periodProgress("2026-11-25", "2026-12", 25)).toEqual({ elapsed: 1, left: 30, total: 30 });
+  });
+  it("지난달의 같은 날을 찾고, 짧은 달은 마지막 날로 맞춘다", () => {
+    expect(nthDay("2026-11", 19)).toBe("2026-11-19");
+    expect(nthDay("2026-11", 31)).toBe("2026-11-30");
+    expect(nthDay("2026-12", 3, 25)).toBe("2026-11-27");
   });
 });

@@ -311,6 +311,11 @@ test("리포트가 차트와 표로 보인다", async ({ page, context, baseURL 
   await page.getByText("표로 보기").click();
   await expect(page.getByRole("table")).toContainText("20,800원");
   await expect(page.getByLabel("카테고리별 지출")).toContainText("식비");
+  // 지난달로 넘겨 볼 수 있고, 다음 달로는 이번 달까지만 간다
+  await expect(page.getByRole("link", { name: "다음 달" })).toHaveCount(0);
+  await page.getByRole("link", { name: "이전 달" }).click();
+  await expect(page).toHaveURL(/\/reports\?month=/);
+  await expect(page.getByRole("link", { name: "다음 달" })).toBeVisible();
 });
 
 test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대기함은 안 보인다", async ({ page, context, baseURL }) => {
@@ -426,7 +431,7 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   await typeAmount(page, "300000");
   await page.getByRole("radiogroup", { name: "결제 방식" }).getByRole("radio", { name: "할부" }).click();
   await page.getByLabel("할부 개월").selectOption("3");
-  await expect(page.getByText("매달 100,000원 × 3개월")).toBeVisible();
+  await expect(page.getByText("매달 100,000원")).toBeVisible();
   await page.getByLabel("메모").fill("E2E냉장고");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page).toHaveURL(/\/recurring/);

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { periodLabel, periodRange } from "@/lib/period";
 import { monthLabel, shiftMonth } from "./format";
 
-/** query: 달을 바꿔도 유지할 다른 검색 조건 (예: "view=list") */
-export function MonthSwitcher({ month, basePath, query, startDay = 1 }: { month: string; basePath: string; query?: string; startDay?: number }) {
+/** query: 달을 바꿔도 유지할 다른 검색 조건 (예: "view=list"). last: 이 달 뒤로는 넘어가지 않는다 */
+export function MonthSwitcher({ month, basePath, query, startDay = 1, last }: { month: string; basePath: string; query?: string; startDay?: number; last?: string }) {
   const extra = query ? `&${query}` : "";
   return (
     <div className="flex items-center justify-between">
@@ -14,9 +14,13 @@ export function MonthSwitcher({ month, basePath, query, startDay = 1 }: { month:
         <h1 className="text-lg font-bold">{monthLabel(month)}</h1>
         {startDay > 1 && <p className="tabular text-xs text-muted">{periodLabel(periodRange(month, startDay))}</p>}
       </div>
-      <Link href={`${basePath}?month=${shiftMonth(month, 1)}${extra}`} aria-label="다음 달" className="rounded-full p-2 text-muted active:bg-surface-2">
-        <Chevron dir="right" />
-      </Link>
+      {last && month >= last ? (
+        <span aria-hidden className="size-9" />
+      ) : (
+        <Link href={`${basePath}?month=${shiftMonth(month, 1)}${extra}`} aria-label="다음 달" className="rounded-full p-2 text-muted active:bg-surface-2">
+          <Chevron dir="right" />
+        </Link>
+      )}
     </div>
   );
 }

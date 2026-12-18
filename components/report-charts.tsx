@@ -13,7 +13,7 @@ function niceMax(v: number) {
   if (v <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(v));
   const n = v / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  return ([1, 1.5, 2, 3, 4, 5, 6, 8].find((step) => n <= step) ?? 10) * p;
 }
 
 export function MonthlyBars({ data }: { data: MonthTotal[] }) {
@@ -133,59 +133,37 @@ export function MonthlyBars({ data }: { data: MonthTotal[] }) {
 
 /* ───────── 카테고리 비중 (단일 계열 가로 막대) ───────── */
 
-export type CategoryShare = { name: string; amount: number };
+/** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
+export type CategoryShare = { name: string; amount: number; change: number | null };
 
-export function CategoryBars({ data, total }: { data: CategoryShare[]; total: number }) {
-  if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">이번 달 지출이 없어요</p>;
+export function CategoryBars({ data, total, emptyText }: { data: CategoryShare[]; total: number; emptyText: string }) {
+  if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
   const top = data[0].amount;
   return (
-    <ul className="space-y-3" aria-label="카테고리별 지출">
+    <ul className="divide-y divide-line" aria-label="카테고리별 지출">
       {data.map((c) => (
-        <li key={c.name} className="text-sm">
-          <div className="tabular flex justify-between">
+        <li key={c.name} className="tabular py-3 first:pt-0 last:pb-0">
+          <div className="flex justify-between text-[15px]">
             <span>{c.name}</span>
-            <span>
-              {formatWon(c.amount)} <span className="text-muted">{total ? Math.round((c.amount / total) * 100) : 0}%</span>
-            </span>
+            <span className="font-semibold">{formatWon(c.amount)}</span>
           </div>
-          <div className="mt-1 h-2 rounded-full bg-surface-2">
+          <div className="mt-1.5 h-2 rounded-full bg-surface-2">
             <div className="h-full rounded-full bg-chart-expense" style={{ width: `${(c.amount / top) * 100}%` }} />
+          </div>
+          <div className="mt-1.5 flex justify-between text-xs text-muted">
+            <span>{total ? Math.round((c.amount / total) * 100) : 0}%</span>
+            {c.change !== null && c.change !== 0 && (
+              <span>
+                <span aria-hidden className={c.change > 0 ? "text-expense" : "text-income"}>
+                  {c.change > 0 ? "▲" : "▼"}
+                </span>{" "}
+                {formatWon(Math.abs(c.change))}
+                <span className="sr-only">{c.change > 0 ? " 증가" : " 감소"}</span>
+              </span>
+            )}
           </div>
         </li>
       ))}
-    </ul>
-  );
-}
-
-/* ───────── 전월 대비 증감 ───────── */
-
-export type CategoryDelta = { name: string; current: number; previous: number };
-
-export function CategoryChanges({ data }: { data: CategoryDelta[] }) {
-  const rows = data.filter((d) => d.current !== d.previous).slice(0, 6);
-  if (rows.length === 0) return <p className="py-4 text-center text-sm text-muted">지난달과 비교할 내역이 없어요</p>;
-  return (
-    <ul className="divide-y divide-line text-sm">
-      {rows.map((d) => {
-        const diff = d.current - d.previous;
-        const up = diff > 0;
-        return (
-          <li key={d.name} className="tabular flex items-center justify-between py-2">
-            <span>{d.name}</span>
-            <span className="flex items-center gap-2">
-              <span className="text-xs text-muted">{formatWon(d.previous)} →</span>
-              <span className="font-semibold">
-                <span aria-hidden className={up ? "text-expense" : "text-income"}>
-                  {up ? "▲" : "▼"}
-                </span>{" "}
-                {up ? "+" : "-"}
-                {formatWon(Math.abs(diff))}
-                <span className="sr-only">{up ? " 증가" : " 감소"}</span>
-              </span>
-            </span>
-          </li>
-        );
-      })}
     </ul>
   );
 }

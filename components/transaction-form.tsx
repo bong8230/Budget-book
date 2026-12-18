@@ -49,6 +49,7 @@ const TYPES = [
 ] as const;
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"] as const;
+const FIELD = "h-10 bg-transparent text-right";
 const MAX_AMOUNT = 9_999_999_999;
 
 export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, memoCategories }: Props) {
@@ -61,6 +62,8 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   const [declined, setDeclined] = useState(false);
   const suggested = categoryId || declined ? null : suggestForMemo(memo, type, categories, memoCategories);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(initial?.paymentMethodId ?? null);
+
+  const [occurredOn, setOccurredOn] = useState(initial?.occurredOn ?? todayIso());
 
   const [plan, setPlan] = useState<Plan>("once");
   const [months, setMonths] = useState(3);
@@ -119,7 +122,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
       </output>
 
       {visibleCategories.length > 0 && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div role="group" aria-label="카테고리" className="flex flex-wrap gap-1.5">
           {visibleCategories.map((c) => (
             <button
               key={c.id}
@@ -129,7 +132,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
                 setCategoryId(categoryId === c.id ? null : c.id);
                 setDeclined(categoryId === c.id);
               }}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : suggested?.id === c.id ? "border-accent bg-surface text-accent" : "border-line bg-surface"}`}
+              className={`h-9 rounded-full border px-3.5 text-sm ${categoryId === c.id ? "border-accent bg-accent text-accent-ink" : suggested?.id === c.id ? "border-accent bg-surface text-accent" : "border-line bg-surface"}`}
             >
               {c.name}
             </button>
@@ -162,76 +165,103 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         </div>
       )}
 
-      <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm">
+      <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-4 text-sm has-[#memo:focus]:border-accent">
+        <Field id="memo" label="메모">
+          <input
+            id="memo"
+            name="memo"
+            maxLength={200}
+            value={memo}
+            onChange={(e) => {
+              setMemo(e.target.value);
+              setDeclined(false);
+            }}
+            placeholder="어디에 썼나요?"
+            className="h-10 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
+          />
+          <span role="status" className="shrink-0 empty:hidden">
+            {suggested && (
+              <button
+                type="button"
+                aria-label={`추천 ${suggested.name} 선택`}
+                onClick={() => setCategoryId(suggested.id)}
+                className="h-8 rounded-full border border-accent px-3 font-semibold text-accent"
+              >
+                추천 {suggested.name}
+              </button>
+            )}
+          </span>
+        </Field>
         {effectivePlan === "installment" && (
-          <>
-            <label htmlFor="months" className="text-muted">
-              할부 개월
-            </label>
-            <select id="months" name="months" value={months} onChange={(e) => setMonths(Number(e.target.value))} className="bg-transparent text-right">
+          <Field id="months" label="할부 개월">
+            {amount > 0 && (
+              <span className="tabular text-xs text-muted">
+                매달 {formatWon(perMonth)}
+                {firstMonth !== perMonth ? ` (첫 달 ${formatWon(firstMonth)})` : ""}
+              </span>
+            )}
+            <select id="months" name="months" value={months} onChange={(e) => setMonths(Number(e.target.value))} className={FIELD}>
               {INSTALLMENT_MONTHS.map((m) => (
                 <option key={m} value={m}>
                   {m}개월
                 </option>
               ))}
             </select>
-            {amount > 0 && (
-              <p className="tabular col-span-2 text-right text-xs text-muted">
-                매달 {formatWon(perMonth)}
-                {firstMonth !== perMonth ? ` (첫 달 ${formatWon(firstMonth)})` : ""} × {months}개월
-              </p>
-            )}
-          </>
+          </Field>
         )}
         {effectivePlan === "repeat" && (
           <>
-            <label htmlFor="frequency" className="text-muted">
-              반복
-            </label>
-            <select id="frequency" name="frequency" defaultValue="monthly" className="bg-transparent text-right">
-              {FREQUENCIES.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            <label htmlFor="endMode" className="text-muted">
-              끝
-            </label>
-            <select id="endMode" name="endMode" value={endMode} onChange={(e) => setEndMode(e.target.value as typeof endMode)} className="bg-transparent text-right">
-              <option value="none">계속</option>
-              <option value="date">날짜까지</option>
-              <option value="count">횟수만큼</option>
-            </select>
+            <Field id="frequency" label="반복">
+              <select id="frequency" name="frequency" defaultValue="monthly" className={FIELD}>
+                {FREQUENCIES.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="endMode" label="끝">
+              <select id="endMode" name="endMode" value={endMode} onChange={(e) => setEndMode(e.target.value as typeof endMode)} className={FIELD}>
+                <option value="none">계속</option>
+                <option value="date">날짜까지</option>
+                <option value="count">횟수만큼</option>
+              </select>
+            </Field>
             {endMode === "date" && (
-              <>
-                <label htmlFor="endDate" className="text-muted">
-                  끝나는 날
-                </label>
-                <input id="endDate" name="endDate" type="date" required className="bg-transparent text-right" />
-              </>
+              <Field id="endDate" label="끝나는 날">
+                <input id="endDate" name="endDate" type="date" required className={FIELD} />
+              </Field>
             )}
             {endMode === "count" && (
-              <>
-                <label htmlFor="maxCount" className="text-muted">
-                  횟수
-                </label>
-                <input id="maxCount" name="maxCount" type="number" inputMode="numeric" min={1} max={600} required defaultValue={12} className="bg-transparent text-right" />
-              </>
+              <Field id="maxCount" label="횟수">
+                <input id="maxCount" name="maxCount" type="number" inputMode="numeric" min={1} max={600} required defaultValue={12} className={FIELD} />
+              </Field>
             )}
           </>
         )}
+        <Field id="occurredOn" label={effectivePlan === "installment" ? "첫 결제일" : effectivePlan === "repeat" ? "시작일" : "날짜"}>
+          {effectivePlan === "once" &&
+            (
+              [
+                ["어제", previousDay(todayIso())],
+                ["오늘", todayIso()],
+              ] as const
+            ).map(([label, day]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={occurredOn === day}
+                onClick={() => setOccurredOn(day)}
+                className={`h-8 rounded-full border px-3 ${occurredOn === day ? "border-accent font-semibold text-accent" : "border-line text-muted"}`}
+              >
+                {label}
+              </button>
+            ))}
+          <input id="occurredOn" name="occurredOn" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={FIELD} />
+        </Field>
         {paymentMethods.length > 0 && (
-          <>
-            <label htmlFor="paymentMethod" className="text-muted">
-              결제수단
-            </label>
-            <select
-              id="paymentMethod"
-              value={paymentMethodId ?? ""}
-              onChange={(e) => setPaymentMethodId(e.target.value || null)}
-              className="bg-transparent text-right"
-            >
+          <Field id="paymentMethod" label="결제수단">
+            <select id="paymentMethod" value={paymentMethodId ?? ""} onChange={(e) => setPaymentMethodId(e.target.value || null)} className={FIELD}>
               <option value="">선택 안 함</option>
               {paymentMethods.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -239,46 +269,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
                 </option>
               ))}
             </select>
-          </>
-        )}
-        <label htmlFor="occurredOn" className="text-muted">
-          {effectivePlan === "installment" ? "첫 결제일" : effectivePlan === "repeat" ? "시작일" : "날짜"}
-        </label>
-        <input
-          id="occurredOn"
-          name="occurredOn"
-          type="date"
-          required
-          defaultValue={initial?.occurredOn ?? todayIso()}
-          className="bg-transparent text-right"
-        />
-        <label htmlFor="memo" className="text-muted">
-          메모
-        </label>
-        <input
-          id="memo"
-          name="memo"
-          maxLength={200}
-          value={memo}
-          onChange={(e) => {
-            setMemo(e.target.value);
-            setDeclined(false);
-          }}
-          placeholder="어디에 썼나요?"
-          className="bg-transparent text-right placeholder:text-muted/60"
-        />
-        {suggested && (
-          <p role="status" className="col-span-2 flex items-center justify-end gap-2 text-xs text-muted">
-            그대로 저장하면 추천 항목으로 들어가요
-            <button
-              type="button"
-              aria-label={`추천 ${suggested.name} 선택`}
-              onClick={() => setCategoryId(suggested.id)}
-              className="shrink-0 rounded-full border border-accent px-3 py-1 text-sm font-semibold text-accent"
-            >
-              {suggested.name}
-            </button>
-          </p>
+          </Field>
         )}
       </div>
 
@@ -312,4 +303,21 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
       </div>
     </form>
   );
+}
+
+function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center justify-end gap-2">
+      <label htmlFor={id} className="mr-auto shrink-0 py-2 text-muted">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function previousDay(isoDate: string): string {
+  const day = new Date(`${isoDate}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
 }
