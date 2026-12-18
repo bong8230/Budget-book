@@ -249,6 +249,7 @@ test("가져온 알림: 결제수단 자동 인식 → 규칙 만들기 → 등�
 
   await page.goto(todayUrl);
   await expect(page.getByRole("link", { name: /김밥천국/ })).toContainText("8,500원");
+  await expect(page.getByRole("link", { name: /김밥천국/ })).toContainText("12:30"); // 알림에 적힌 시간
 });
 
 test("규칙이 다음 알림에 자동 적용된다", async ({ page, context, baseURL }) => {
@@ -260,6 +261,22 @@ test("규칙이 다음 알림에 자동 적용된다", async ({ page, context, b
   await expect(card).toContainText("규칙 적용");
   await card.getByRole("button", { name: "무시" }).click();
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+});
+
+test("확인 대기에서 수정 후 등록할 때 시간을 바꿀 수 있다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await sendImport(page, `신한카드 승인 1원 ${md} 18:20 E2E시간가게`);
+  await page.goto("/inbox");
+  const card = page.getByRole("listitem").filter({ hasText: "E2E시간가게" });
+  await expect(card).toContainText("18:20");
+  await card.getByRole("link", { name: "수정 후 등록" }).click();
+  await expect(page.locator("#occurredTime")).toHaveValue("18:20");
+  await page.locator("#occurredTime").fill("17:45");
+  await page.getByRole("radio", { name: "이체" }).click(); // 뒤 테스트의 지출 합계를 바꾸지 않는다
+  await page.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(page).toHaveURL(/\/inbox(\?|$)/);
+  await page.goto(todayUrl);
+  await expect(page.getByRole("link", { name: /E2E시간가게/ })).toContainText("17:45");
 });
 
 test("이미 입력한 거래와 같은 알림은 합치기를 제안한다", async ({ page, context, baseURL }) => {
@@ -412,6 +429,27 @@ test("내역에 시간을 정하면 목록에 보이고 늦은 시간이 위로 
   await page.goto("/transactions/new");
   await page.getByRole("button", { name: "어제" }).click();
   await expect(page.locator("#occurredTime")).toHaveValue("");
+});
+
+test("반복 결제 추천에서 아닌 항목을 빼고 다시 넣을 수 있다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const db = admin();
+  const { data: member } = await db.from("ledger_members").select("ledger_id").eq("user_id", alice.id).single();
+  const iso = `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`;
+  const last = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10);
+  const rows = [iso, last].map((occurred_on) => ({ ledger_id: member!.ledger_id, created_by: alice.id, type: "expense", amount: 2, occurred_on, merchant: "E2E추천", memo: "E2E추천" }));
+  const { data: added, error } = await db.from("transactions").insert(rows).select("id");
+  expect(error).toBeNull();
+  await page.goto("/recurring");
+  const box = page.getByRole("region", { name: "반복 결제 추천" });
+  await box.getByRole("button", { name: "E2E추천 반복 결제 아니에요" }).click();
+  await expect(box.getByRole("button", { name: "E2E추천 반복 결제 아니에요" })).toHaveCount(0);
+  await page.reload();
+  await expect(box.getByRole("button", { name: "E2E추천 반복 결제 아니에요" })).toHaveCount(0);
+  await box.getByText("추천에서 뺀 항목 1개").click();
+  await box.getByRole("button", { name: /다시 추천/ }).click();
+  await expect(box.getByRole("button", { name: "E2E추천 반복 결제 아니에요" })).toBeVisible();
+  await db.from("transactions").delete().in("id", added!.map((row) => row.id));
 });
 
 test("CSV 내보내기는 엑셀 호환 형식이다", async ({ page, context, baseURL }) => {

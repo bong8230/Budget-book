@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { dayUrl } from '@/components/format';
-import { parseNotification } from '@/lib/import/parse';
+import { notificationTime, parseNotification } from '@/lib/import/parse';
 import { importHash } from '@/lib/import/dedupe';
 import { notifyUsers } from '@/lib/push/notify';
 import { classifyTransfer, matchRule, ruleCoversMerchant } from '@/lib/rules/match';
@@ -54,9 +54,10 @@ export async function POST(request: Request) {
   const rule = matchRule(matchingText, parsed.merchant, rules ?? []);
   const type = /취소/.test(body.text) ? null : classifyTransfer(body.text, rule?.set_type ?? parsed.type);
   const suggestion = suggestCategory({ text: matchingText, merchant: parsed.merchant, type, categories: categories.data, rules: rules ?? [], methods: methods ?? [], history });
+  const dedupe = importHash(body.text, String(body.source), body.received_at === undefined ? undefined : receivedAt.toISOString());
   const { data: status, error: insertError } = await db.rpc('ingest_import', {
     target_ledger: device.ledger_id, target_owner: device.owner_id, source_value: body.source,
-    raw_value: body.text, hash_value: importHash(body.text, String(body.source), body.received_at === undefined ? undefined : receivedAt.toISOString()), amount_value: parsed.amount,
+    raw_value: body.text, hash_value: dedupe, amount_value: parsed.amount,
     date_value: parsed.occurred_on, merchant_value: parsed.merchant, type_value: type,
     category_value: suggestion.categoryId,
     payment_value: suggestion.paymentMethodId, rule_value: rule?.id ?? null,
@@ -65,6 +66,11 @@ export async function POST(request: Request) {
   });
   if (insertError) return NextResponse.json({ error: 'Unable to save import' }, { status: 500 });
   if (status === 'accepted') {
+    const time = notificationTime(body.text);
+    if (time) {
+      const { data: item } = await db.from('imports').select('transaction_id').eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('dedupe_hash', dedupe).maybeSingle();
+      if (item?.transaction_id) await db.from('transactions').update({ occurred_time: time }).eq('id', item.transaction_id);
+    }
     const { data: members } = await db.from('ledger_members').select('user_id,display_name').eq('ledger_id', device.ledger_id);
     const name = members?.find(m => m.user_id === device.owner_id)?.display_name ?? '가족';
     const others = (members ?? []).filter(m => m.user_id !== device.owner_id).map(m => m.user_id);

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { getRecurringStatus, listCategories, listInstallments, listPaymentMethods, listRecurring, suggestRecurring, listTransactionsRange } from "@/lib/db/queries";
+import { getRecurringStatus, listCategories, listInstallments, listDismissedSuggestions, listPaymentMethods, listRecurring, suggestRecurring, listTransactionsRange } from "@/lib/db/queries";
 import { pickableTransactions, recurringFromTransaction, transactionName } from "@/lib/recurring/from-transaction";
 import type { InstallmentStatus, RecurringItem, RecurringStatus, RecurringSuggestion, Transaction } from "@/lib/db/types";
 import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 import { PageHeader } from "@/components/page-header";
 import { ConfirmButton } from "@/components/form-bits";
-import { acceptSuggestionAction, deleteInstallmentAction, deleteRecurringAction } from "../actions";
+import { acceptSuggestionAction, deleteInstallmentAction, deleteRecurringAction, dismissSuggestionAction } from "../actions";
 import { RecurringForm } from "./recurring-form";
 
 export const metadata = { title: "반복·할부 · 우리집 가계부" };
@@ -29,6 +29,7 @@ function scheduleLabel(item: RecurringItem) {
 const ERRORS: Record<string, string> = {
   delete: "삭제하지 못했어요. 다시 시도해주세요.",
   installment: "할부를 지우지 못했어요. 다시 시도해주세요.",
+  dismiss: "처리하지 못했어요. 다시 시도해주세요.",
   suggest: "등록하지 못했어요. 다시 시도해주세요.",
 };
 
@@ -61,13 +62,14 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
     }
   }
 
-  const [statuses, suggestions, { data: all }, { data: categories }, { data: methods }, installments] = await Promise.all([
+  const [statuses, suggestions, { data: all }, { data: categories }, { data: methods }, installments, { data: dismissed }] = await Promise.all([
     getRecurringStatus(db, ledger.id, month, startDay).catch((): RecurringStatus[] => []),
     suggestRecurring(db, ledger.id).catch((): RecurringSuggestion[] => []),
     listRecurring(db, ledger.id),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
     listInstallments(db, ledger.id, today).catch((): InstallmentStatus[] => []),
+    listDismissedSuggestions(db, ledger.id),
   ]);
   const activeInstallments = installments.filter((i) => i.remainingCount > 0);
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
@@ -216,8 +218,8 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         )}
       </section>
 
-      {suggestions.length > 0 && (
-        <section className="mb-6">
+      {(suggestions.length > 0 || (dismissed ?? []).length > 0) && (
+        <section className="mb-6" aria-label="반복 결제 추천">
           <h2 className="mb-2 px-1 text-sm font-semibold text-muted">혹시 반복 결제인가요?</h2>
           <ul className="space-y-2">
             {suggestions.map((s) => (
@@ -228,6 +230,12 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                     최근 {s.months}개월 · 약 {formatWon(s.amount)}
                   </span>
                 </span>
+                <form action={dismissSuggestionAction}>
+                  <input type="hidden" name="keyword" value={s.keyword} />
+                  <button type="submit" aria-label={`${s.merchant} 반복 결제 아니에요`} className="rounded-xl border border-line px-3 py-2 text-sm text-muted">
+                    아니에요
+                  </button>
+                </form>
                 <form action={acceptSuggestionAction}>
                   <input type="hidden" name="merchant" value={s.merchant} />
                   <input type="hidden" name="keyword" value={s.keyword} />
@@ -240,6 +248,25 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
               </li>
             ))}
           </ul>
+          {(dismissed ?? []).length > 0 && (
+            <details className="mt-2 px-1 text-sm text-muted">
+              <summary className="cursor-pointer py-2">추천에서 뺀 항목 {dismissed!.length}개</summary>
+              <ul className="divide-y divide-line">
+                {dismissed!.map(({ keyword }) => (
+                  <li key={keyword} className="flex items-center justify-between gap-3 py-1">
+                    <span className="truncate">{keyword}</span>
+                    <form action={dismissSuggestionAction}>
+                      <input type="hidden" name="keyword" value={keyword} />
+                      <input type="hidden" name="restore" value="1" />
+                      <button type="submit" aria-label={`${keyword} 다시 추천`} className="py-2 text-accent">
+                        다시 추천
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 

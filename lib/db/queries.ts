@@ -149,13 +149,19 @@ export async function getRecurringStatus(db: SupabaseClient, ledgerId: string, m
   if (transactions.error) throw transactions.error;
   return recurringStatus(items.data ?? [], transactions.data ?? [], month, startDay);
 }
+/** 반복 결제가 아니라고 한 이름 */
+export async function listDismissedSuggestions(db: SupabaseClient, ledgerId: string) { return db.from('dismissed_suggestions').select('keyword').eq('ledger_id', ledgerId).order('created_at', { ascending: false }); }
+export async function dismissSuggestion(db: SupabaseClient, ledgerId: string, keyword: string) { return db.from('dismissed_suggestions').upsert({ ledger_id: ledgerId, keyword }, { onConflict: 'ledger_id,keyword', ignoreDuplicates: true }); }
+export async function undismissSuggestion(db: SupabaseClient, ledgerId: string, keyword: string) { return db.from('dismissed_suggestions').delete().eq('ledger_id', ledgerId).eq('keyword', keyword); }
 export async function suggestRecurring(db: SupabaseClient, ledgerId: string) {
   const currentMonth = monthKey();
   const months = [-2, -1, 0].map(offset => shiftMonth(currentMonth, offset));
-  const [items, transactions] = await Promise.all([listRecurring(db, ledgerId), listTransactionsRange(db, ledgerId, months[0], months[2])]);
+  const [items, transactions, dismissed] = await Promise.all([listRecurring(db, ledgerId), listTransactionsRange(db, ledgerId, months[0], months[2]), listDismissedSuggestions(db, ledgerId)]);
   if (items.error) throw items.error;
   if (transactions.error) throw transactions.error;
-  return recurringSuggestions(transactions.data ?? [], items.data ?? [], months);
+  if (dismissed.error) throw dismissed.error;
+  const hidden = new Set(dismissed.data.map(row => row.keyword));
+  return recurringSuggestions(transactions.data ?? [], items.data ?? [], months).filter(s => !hidden.has(s.keyword));
 }
 /** Use a server-only service client and user ID from auth.getUser(). */
 export async function reserveAiBudget(db: SupabaseClient, ledgerId: string, userId: string, reserveKrw: number, capKrw: number) {

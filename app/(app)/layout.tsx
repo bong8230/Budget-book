@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AddButton, BottomNav } from "@/components/bottom-nav";
 import { NavFeedback } from "@/components/nav-feedback";
 import { PageTransition } from "@/components/page-transition";
+import { PushRestore } from "@/components/push-restore";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { getAppContext } from "@/app/_lib/context";
 import { listPendingImports } from "@/lib/db/queries";
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AddButton />
       <BottomNav pendingCount={pending?.length ?? 0} />
       <RealtimeRefresh ledgerId={ledger.id} />
+      <PushRestore ledgerId={ledger.id} />
     </>
   );
 }

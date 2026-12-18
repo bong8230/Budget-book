@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
 import { listCategories, listPaymentMethods } from "@/lib/db/queries";
+import { notificationTime } from "@/lib/import/parse";
 import type { ImportItem } from "@/lib/db/types";
 import { TransactionForm } from "@/components/transaction-form";
 import { PageHeader } from "@/components/page-header";
@@ -30,10 +31,12 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
         action={acceptImportAction}
         hidden={{ importId: item.id, merchant: item.merchant ?? "" }}
         submitLabel="등록"
+        allowTime
         initial={{
           type: item.type ?? "expense",
           amount: item.amount != null ? Number(item.amount) : 0,
           occurredOn: item.occurred_on ?? undefined,
+          occurredTime: notificationTime(item.raw_text),
           categoryId: item.category_id,
           paymentMethodId: item.payment_method_id,
           memo: item.merchant ?? "",

@@ -1,5 +1,6 @@
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
+import { notificationTime } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
@@ -88,7 +89,7 @@ function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categ
         <div className="min-w-0">
           <p className="truncate font-semibold">{item.merchant || "알 수 없는 내역"}</p>
           <p className="text-xs text-muted">
-            {item.occurred_on ? dayLabel(item.occurred_on) : "날짜 미확인"} · {SOURCE_LABEL[item.source] ?? item.source}
+            {[item.occurred_on ? dayLabel(item.occurred_on) : "날짜 미확인", notificationTime(item.raw_text)].filter(Boolean).join(" ")} · {SOURCE_LABEL[item.source] ?? item.source}
           </p>
         </div>
         <p className={`tabular shrink-0 font-bold ${item.type === "income" ? "text-income" : item.type === "transfer" ? "text-muted" : ""}`}>

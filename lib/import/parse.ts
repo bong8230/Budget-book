@@ -35,3 +35,15 @@ export function parseNotification(text: string, receivedAt?: Date): ParsedImport
   const merchant = candidate && candidate.length <= 100 && !/잔액|누적|승인|취소|결제|출금|입금/.test(candidate) ? candidate : null;
   return { type, amount, occurred_on, merchant };
 }
+/** 알림 원문의 시간 "HH:mm". 없거나 서로 다른 시간이 여럿이면 null */
+export function notificationTime(text: string): string | null {
+  const times = new Set<string>();
+  for (const [, half, h, minute] of text.matchAll(/(오전|오후)?\s*(?<![\d:])(\d{1,2}):([0-5]\d)(?::[0-5]\d)?(?![\d:])/g)) {
+    let hour = Number(h);
+    if (hour > 23) continue;
+    if (half === '오후' && hour < 12) hour += 12;
+    if (half === '오전' && hour === 12) hour = 0;
+    times.add(`${String(hour).padStart(2, '0')}:${minute}`);
+  }
+  return times.size === 1 ? [...times][0] : null;
+}

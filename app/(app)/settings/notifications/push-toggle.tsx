@@ -1,16 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { createClient } from "@/lib/db/client";
+import { isPushRegistered, registerPush, rememberPushOff } from "@/lib/push/client";
 import { sendTestPushAction } from "./test-action";
 
 type Status = "loading" | "unsupported" | "needs-install" | "denied" | "off" | "on";
-
-function urlBase64ToUint8Array(base64: string) {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
 
 function isIos() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -48,39 +42,21 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
         return setStatus(isIos() && !isStandalone() ? "needs-install" : "unsupported");
       }
       if (Notification.permission === "denied") return setStatus("denied");
-      const reg = await navigator.serviceWorker.getRegistration();
-      const sub = await reg?.pushManager.getSubscription();
-      if (!sub) return setStatus("off");
-      // 이 브라우저 구독이 지금 로그인한 계정 것인지 서버(RLS: 본인 행만 보임)에서 확인한다
-      const { data } = await createClient().from("push_subscriptions").select("id").eq("endpoint", sub.endpoint).maybeSingle();
-      setStatus(data ? "on" : "off");
+      setStatus((await isPushRegistered()) ? "on" : "off");
     })();
   }, []);
 
   async function enable() {
     setError(null);
-    const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    if (!key) return setError("서버에 푸시 키가 설정되지 않았어요");
     const permission = await Notification.requestPermission();
     if (permission !== "granted") return setStatus(permission === "denied" ? "denied" : "off");
-    const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
-    await navigator.serviceWorker.ready;
-    // 이전 계정이 남긴 구독이 있으면 버리고 새로 만든다 (엔드포인트가 바뀌어 이전 계정 행과 섞이지 않음)
-    await (await reg.pushManager.getSubscription())?.unsubscribe();
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
-    const res = await fetch("/api/push/subscribe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ledgerId, subscription: sub.toJSON() }),
-    });
-    if (!res.ok) {
-      await sub.unsubscribe();
-      return setError("알림을 켜지 못했어요");
-    }
+    if (!(await registerPush(ledgerId))) return setError("알림을 켜지 못했어요");
+    rememberPushOff(false);
     setStatus("on");
   }
 
   async function disable() {
+    rememberPushOff(true);
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (sub) {

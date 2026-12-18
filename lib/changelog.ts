@@ -6,6 +6,15 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.5.1",
+    date: "2026-12-19",
+    changes: [
+      "확인 대기에서 등록할 때도 시간을 정할 수 있고, 알림에 적힌 시간은 자동으로 들어감",
+      "반복 결제 추천에서 아닌 항목은 '아니에요'를 눌러 빼기",
+      "알림을 켜 둔 폰의 등록이 끊기면 앱을 열 때 자동으로 다시 등록",
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-19",
     changes: [

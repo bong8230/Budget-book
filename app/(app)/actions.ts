@@ -5,6 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
 import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
+import { notificationTime } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -20,6 +21,8 @@ import {
   deleteCategory,
   deleteInstallment,
   deleteRecurring,
+  dismissSuggestion,
+  undismissSuggestion,
   deleteRule,
   generateDueRecurring,
   ignoreImport,
@@ -305,6 +308,13 @@ export async function confirmAiDraftAction(draft: {
 
 /* ───────── 확인 대기함 ───────── */
 
+/** 등록 함수가 시간을 받지 않아 만들어진 내역에 따로 넣는다. 실패해도 내역은 이미 등록된 뒤라 멈추지 않는다 */
+async function saveImportTime(ctx: AppContext, transactionId: unknown, time: string | null) {
+  if (!time || typeof transactionId !== "string") return;
+  const { error } = await updateTransaction(ctx.db, transactionId, { occurred_time: time });
+  if (error) console.error("import time not saved", error.message);
+}
+
 /** 확인 대기 내역을 (수정한 값으로) 등록 */
 export async function acceptImportAction(_: FormState, formData: FormData): Promise<FormState> {
   const importId = optionalId(formData, "importId");
@@ -318,7 +328,7 @@ export async function acceptImportAction(_: FormState, formData: FormData): Prom
     .select("category_id,merchant")
     .eq("id", importId)
     .maybeSingle<{ category_id: string | null; merchant: string | null }>();
-  const { error } = await acceptImport(ctx.db, importId, {
+  const { data: created, error } = await acceptImport(ctx.db, importId, {
     type: v.type,
     amount: v.amount,
     date: v.occurredOn,
@@ -328,6 +338,7 @@ export async function acceptImportAction(_: FormState, formData: FormData): Prom
     memo: v.memo,
   });
   if (error) return { error: "등록하지 못했어요. 이미 처리된 내역일 수 있어요" };
+  await saveImportTime(ctx, created, v.occurredTime);
   notifyAdded(ctx, v);
   refreshAll();
   const suggest = await ruleSuggestQuery(ctx, ruleKeyword(str(formData, "merchant") || before?.merchant, v.memo), v.categoryId, before?.category_id ?? null);
@@ -340,13 +351,14 @@ export async function quickAcceptImportAction(formData: FormData) {
   const ctx = await getAppContext();
   const { data: item } = await ctx.db
     .from("imports")
-    .select("type,amount,occurred_on,merchant")
+    .select("type,amount,occurred_on,merchant,raw_text")
     .eq("id", importId)
     .eq("status", "pending")
-    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null }>();
+    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string }>();
   if (!item || !item.type || item.amount == null || !item.occurred_on) redirect("/inbox?error=accept");
-  const { error } = await acceptImport(ctx.db, importId);
+  const { data: created, error } = await acceptImport(ctx.db, importId);
   if (error) redirect("/inbox?error=accept");
+  await saveImportTime(ctx, created, notificationTime(item.raw_text));
   notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: item.merchant ?? "" });
   refreshAll();
   redirect("/inbox");
@@ -608,6 +620,15 @@ export async function deleteRecurringAction(formData: FormData) {
   if (error) redirect("/recurring?error=delete");
   refreshAll();
   redirect("/recurring");
+}
+
+/** 반복 결제가 아니라고 하면 다시 추천하지 않는다. restore 가 있으면 다시 추천한다 */
+export async function dismissSuggestionAction(formData: FormData) {
+  const keyword = str(formData, "keyword", 200);
+  const { db, ledger } = await getAppContext();
+  const { error } = keyword ? await (formData.has("restore") ? undismissSuggestion : dismissSuggestion)(db, ledger.id, keyword) : { error: true };
+  if (error) redirect("/recurring?error=dismiss");
+  refreshAll();
 }
 
 /** 감지된 후보를 고정지출로 등록 */

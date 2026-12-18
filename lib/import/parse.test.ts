@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNotification } from '@/lib/import/parse';
+import { notificationTime, parseNotification } from '@/lib/import/parse';
 import { dedupeHash } from '@/lib/import/dedupe';
 import { calculateBudget } from '@/lib/budget';
 describe('import parsing', () => {
@@ -29,6 +29,15 @@ describe('import parsing', () => {
   it('keeps foreign-currency merchant without inventing a KRW amount', () => {
     expect(parseNotification('KB국민카드\n해외승인 USD 10.00\n가맹점: STORE', new Date('2026-11-11T03:30:00Z'))).toMatchObject({ amount:null, merchant:'STORE' });
   });
+  it.each([
+    ['신한카드 승인 8,500원 12/19 12:30 김밥천국', '12:30'],
+    ['KB국민카드\n승인 4,500원\n12/31 9:05:33', '09:05'],
+    ['카드 승인 3,000원 오후 2:10', '14:10'],
+    ['카드 승인 3,000원 오전 12:10', '00:10'],
+    ['카드 승인 3,000원 12:30 이용시간 09:00', null],
+    ['카드 승인 3,000원', null],
+    ['카드 승인 3,000원 25:10', null],
+  ])('reads the time: %s', (text, time) => expect(notificationTime(text)).toBe(time));
   it('normalizes whitespace for duplicate checking', () => expect(dedupeHash('입금  1원')).toBe(dedupeHash('입금\n1원')));
   it('budgets only expenses', () => expect(calculateBudget(100, [{type:'expense',amount:40},{type:'income',amount:50}]).remaining).toBe(60));
 });
