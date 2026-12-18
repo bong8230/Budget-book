@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), getRequest: vi.fn(), adminCreate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), getRequest: vi.fn(), adminCreate: vi.fn(), send: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/db/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser }, from: () => {
   const query = { select() { return this; }, eq() { return this; }, maybeSingle: mocks.getRequest };
   return query;
 } }) }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: mocks.adminCreate }));
-vi.mock('web-push', () => ({ default: { setVapidDetails: vi.fn(), sendNotification: vi.fn() } }));
-import { notifyJoinRequest } from '@/lib/push/notify';
+// 실제 패키지에 있는 이름만 흉내 낸다 (default export 없음)
+vi.mock('web-push', async (original) => ({ ...(await original<Record<string, unknown>>()), sendNotification: mocks.send }));
+import { generateVAPIDKeys } from 'web-push';
+import { notifyJoinRequest, notifyUsers } from '@/lib/push/notify';
 
 describe('join request notifications', () => {
   beforeEach(() => { vi.clearAllMocks(); });
@@ -22,5 +24,28 @@ describe('join request notifications', () => {
     mocks.getRequest.mockResolvedValue({ data: null, error: null });
     await notifyJoinRequest('other-request');
     expect(mocks.adminCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('notifyUsers', () => {
+  const subscriptions = [{ id: 's1', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a' }];
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const keys = generateVAPIDKeys();
+    vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', keys.publicKey);
+    vi.stubEnv('VAPID_PRIVATE_KEY', keys.privateKey);
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://db');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'key');
+    mocks.adminCreate.mockReturnValue({ from: () => ({ select: () => ({ eq: () => ({ in: async () => ({ data: subscriptions, error: null }) }) }) }) });
+  });
+  it('sends to every subscription with the real web-push exports', async () => {
+    mocks.send.mockResolvedValue({ statusCode: 201 });
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 0 });
+    expect(mocks.send).toHaveBeenCalledOnce();
+  });
+  it('reports a failed delivery', async () => {
+    mocks.send.mockRejectedValue(Object.assign(new Error('forbidden'), { statusCode: 403 }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 1 });
   });
 });

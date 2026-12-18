@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient as createAdmin } from '@supabase/supabase-js';
-import webpush from 'web-push';
+// web-push 4 는 default export 가 없는 ESM 이다. `import webpush from` 은 운영에서 undefined 가 된다
+import * as webpush from 'web-push';
 import { createClient } from '@/lib/db/server';
 
 export type PushPayload = { title: string; body: string; url: string };
