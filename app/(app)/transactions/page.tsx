@@ -18,7 +18,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { month: raw, view, day: rawDay, suggest, cat } = await searchParams;
   const today = seoulToday();
   const month = isMonthKey(raw) ? raw : today.slice(0, 7);
-  const calendar = view === "calendar";
+  const calendar = view !== "list"; // 기본은 달력
   // 고른 날짜가 없으면 이번 달은 오늘, 다른 달은 선택 없음
   const day = rawDay && /^\d{4}-\d{2}-\d{2}$/.test(rawDay) && rawDay.startsWith(month) ? rawDay : today.startsWith(month) ? today : null;
   const { db, user, ledger, members } = await getAppContext();
@@ -48,12 +48,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       )}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <MonthSwitcher month={month} basePath="/transactions" query={calendar ? "view=calendar" : undefined} />
+          <MonthSwitcher month={month} basePath="/transactions" query={calendar ? undefined : "view=list"} />
         </div>
         <ViewToggle month={month} calendar={calendar} />
       </div>
 
-      <section className="tabular grid grid-cols-3 rounded-2xl bg-surface p-4 text-center text-sm">
+      <section className="tabular grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-4 text-center text-sm">
         <div>
           <p className="text-xs text-muted">수입</p>
           <p className="mt-0.5 font-semibold text-income">{formatWon(income)}</p>
@@ -69,11 +69,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       </section>
 
       {top.length > 0 && (
-        <details className="rounded-2xl bg-surface p-4">
+        <details className="rounded-2xl border border-line bg-surface p-4">
           <summary className="cursor-pointer text-sm font-semibold">카테고리별 지출</summary>
-          <ul className="mt-3 space-y-2.5">
+          <ul className="mt-2 divide-y divide-line">
             {top.map(([name, amount]) => (
-              <li key={name} className="text-sm">
+              <li key={name} className="py-2.5 text-sm last:pb-0">
                 <div className="tabular flex justify-between">
                   <span>{name}</span>
                   <span>
@@ -96,7 +96,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             items={rows}
             selected={day}
             today={today}
-            hrefFor={(d) => `/transactions?view=calendar&month=${month}&day=${d}`}
+            hrefFor={(d) => `/transactions?month=${month}&day=${d}`}
           />
           {day && (
             <section className="space-y-2" aria-live="polite">
@@ -120,12 +120,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 function ViewToggle({ month, calendar }: { month: string; calendar: boolean }) {
   const base = "rounded-full px-3 py-1.5";
   return (
-    <nav aria-label="보기 방식" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm">
-      <Link href={`/transactions?month=${month}`} aria-current={calendar ? undefined : "page"} className={`${base} ${calendar ? "text-muted" : "bg-accent font-semibold text-accent-ink"}`}>
+    <nav aria-label="보기 방식" className="flex shrink-0 rounded-full border border-line bg-surface p-0.5 text-sm">
+      <Link href={`/transactions?month=${month}&view=list`} aria-current={calendar ? undefined : "page"} className={`${base} ${calendar ? "text-muted" : "bg-accent font-semibold text-accent-ink"}`}>
         목록
       </Link>
       <Link
-        href={`/transactions?view=calendar&month=${month}`}
+        href={`/transactions?month=${month}`}
         aria-current={calendar ? "page" : undefined}
         className={`${base} ${calendar ? "bg-accent font-semibold text-accent-ink" : "text-muted"}`}
       >

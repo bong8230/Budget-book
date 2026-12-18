@@ -6,7 +6,7 @@ type Props = { limit: number | null; spent: number };
 export function BudgetGauge({ limit, spent }: Props) {
   if (!limit) {
     return (
-      <section className="rounded-2xl bg-surface p-5">
+      <section className="rounded-2xl border border-line bg-surface p-5">
         <p className="text-sm text-muted">이번 달 지출</p>
         <p className="tabular mt-1 text-3xl font-bold">{formatWon(spent)}</p>
         <Link href="/settings#budget" className="mt-3 inline-block text-sm text-accent underline-offset-2 hover:underline">
@@ -19,7 +19,7 @@ export function BudgetGauge({ limit, spent }: Props) {
   const remaining = limit - spent;
   const tone = ratio >= 1 ? "bg-expense" : ratio >= 0.8 ? "bg-warn" : "bg-accent";
   return (
-    <section className="rounded-2xl bg-surface p-5">
+    <section className="rounded-2xl border border-line bg-surface p-5">
       <p className="text-sm text-muted">{remaining >= 0 ? "이번 달 남은 예산" : "이번 달 예산 초과"}</p>
       <p className={`tabular mt-1 text-3xl font-bold ${remaining < 0 ? "text-expense" : ""}`}>
         {formatWon(Math.abs(remaining))}

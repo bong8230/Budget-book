@@ -35,7 +35,7 @@ export default async function ReportsPage() {
       <h1 className="px-1 text-lg font-bold">리포트</h1>
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-surface p-4">
+        <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-xs text-muted">{monthLabel(current)} 지출</p>
           <p className="tabular mt-1 text-xl font-bold">{formatWon(thisExpense)}</p>
           {lastExpense > 0 && (
@@ -45,24 +45,24 @@ export default async function ReportsPage() {
             </p>
           )}
         </div>
-        <div className="rounded-2xl bg-surface p-4">
+        <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-xs text-muted">최근 5개월 평균 지출</p>
           <p className="tabular mt-1 text-xl font-bold">{formatWon(avg)}</p>
           <p className="mt-0.5 text-xs text-muted">이체는 빼고 계산해요</p>
         </div>
       </section>
 
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">월별 수입·지출</h2>
         <MonthlyBars data={totals} />
       </section>
 
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">{monthLabel(current)} 카테고리별 지출</h2>
         <CategoryBars data={breakdown} total={thisExpense} />
       </section>
 
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-1 font-semibold">지난달 대비</h2>
         <p className="mb-2 text-xs text-muted">변화가 큰 카테고리 순서예요.</p>
         <CategoryChanges data={changes} />

@@ -29,7 +29,7 @@ export function LoginForm({ next }: { next: string }) {
 
   if (status === "sent") {
     return (
-      <div className="mt-8 rounded-2xl bg-surface p-5">
+      <div className="mt-8 rounded-2xl border border-line bg-surface p-5">
         <p className="font-semibold">메일을 보냈어요</p>
         <p className="mt-1 text-sm text-muted">
           <span className="text-ink">{email}</span> 받은편지함에서 로그인 링크를

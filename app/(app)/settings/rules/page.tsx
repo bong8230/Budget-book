@@ -33,18 +33,18 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
         가져온 알림에 키워드가 들어 있으면 카테고리·종류·결제수단을 자동으로 정해요. 먼저 만든 규칙이 우선이에요.
       </p>
       {error === "delete" && (
-        <p role="alert" className="mb-3 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
       )}
 
       {rules.length === 0 ? (
-        <div className="rounded-2xl bg-surface p-8 text-center text-sm text-muted">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">
           <p>아직 규칙이 없어요.</p>
           <p className="mt-1">확인 대기함에서 ‘자동 분류 규칙 만들기’를 누르면 쉽게 만들 수 있어요.</p>
         </div>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
           {rules.map((r) => {
             const effects = [
               r.set_type && TYPE_LABEL[r.set_type],

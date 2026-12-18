@@ -41,7 +41,7 @@ export default async function RuleEditPage({
   return (
     <>
       <PageHeader title={isNew ? "규칙 만들기" : "규칙 수정"} back={safeBack ?? "/settings/rules"} />
-      <div className="rounded-2xl bg-surface p-4">
+      <div className="rounded-2xl border border-line bg-surface p-4">
         <RuleForm
           rule={rule}
           keyword={keyword?.slice(0, 40)}

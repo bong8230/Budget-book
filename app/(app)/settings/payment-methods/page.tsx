@@ -25,13 +25,13 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
         거래에 어떤 카드·통장을 썼는지 표시해요. <b className="text-ink">알림 키워드</b>를 넣으면 가져온 알림에서 자동으로 알아봐요.
       </p>
       {error === "archive" && (
-        <p role="alert" className="mb-3 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
       )}
 
       {methods.length > 0 && (
-        <ul className="mb-6 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+        <ul className="mb-6 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
           {methods.map((m) => (
             <li key={m.id} className="flex items-center gap-3 px-4 py-3">
               <span className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
         </ul>
       )}
 
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">{editing ? `‘${editing.name}’ 수정` : "결제수단 추가"}</h2>
         <PaymentMethodForm key={editing?.id ?? "new"} method={editing} meId={user.id} />
       </section>

@@ -15,7 +15,7 @@ export type TransactionRow = {
 
 export function TransactionList({ items, emptyText = "아직 내역이 없어요" }: { items: TransactionRow[]; emptyText?: string }) {
   if (items.length === 0) {
-    return <p className="rounded-2xl bg-surface p-8 text-center text-sm text-muted">{emptyText}</p>;
+    return <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">{emptyText}</p>;
   }
 
   const groups = new Map<string, TransactionRow[]>();
@@ -35,7 +35,7 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
               <span>{dayLabel(day)}</span>
               <span>{net === 0 ? "" : net > 0 ? `+${formatWon(net)}` : `-${formatWon(-net)}`}</span>
             </header>
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
               {rows.map((r) => (
                 <li key={r.id}>
                   <Link href={`/transactions/${r.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-surface-2">

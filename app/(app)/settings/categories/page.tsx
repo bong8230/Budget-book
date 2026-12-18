@@ -25,12 +25,12 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
       <p className="mb-4 px-1 text-sm text-muted">이름을 바꾸면 지난 내역에도 바뀐 이름으로 보여요.</p>
 
       {error === "delete" && (
-        <p role="alert" className="mb-3 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
       )}
 
-      <nav aria-label="카테고리 종류" className="mb-3 flex rounded-full bg-surface p-0.5">
+      <nav aria-label="카테고리 종류" className="mb-3 flex rounded-full border border-line bg-surface p-0.5">
         {(
           [
             ["expense", "지출"],
@@ -50,9 +50,9 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
       </nav>
 
       {items.length === 0 ? (
-        <p className="mb-6 rounded-2xl bg-surface p-6 text-center text-sm text-muted">카테고리가 없어요. 아래에서 추가하세요.</p>
+        <p className="mb-6 rounded-2xl border border-line bg-surface p-6 text-center text-sm text-muted">카테고리가 없어요. 아래에서 추가하세요.</p>
       ) : (
-        <ul className="mb-6 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+        <ul className="mb-6 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
           {items.map((c) => {
             const used = usage.get(c.id) ?? 0;
             return (
@@ -83,7 +83,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
         </ul>
       )}
 
-      <section id="category-form" className="scroll-mt-4 rounded-2xl bg-surface p-4">
+      <section id="category-form" className="scroll-mt-4 rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">{editing ? `‘${editing.name}’ 이름 바꾸기` : `${type === "income" ? "수입" : "지출"} 카테고리 추가`}</h2>
         <CategoryForm key={editing?.id ?? `new-${type}`} category={editing} type={type} />
       </section>

@@ -23,7 +23,7 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
   return (
     <>
       <PageHeader title="수정 후 등록" back="/inbox" />
-      <p className="mb-3 rounded-xl bg-surface p-3 text-xs break-all whitespace-pre-wrap text-muted">{item.raw_text}</p>
+      <p className="mb-3 rounded-xl border border-line bg-surface p-3 text-xs break-all whitespace-pre-wrap text-muted">{item.raw_text}</p>
       <TransactionForm
         categories={toOptions(categories ?? [])}
         paymentMethods={toPaymentOptions(methods ?? [])}

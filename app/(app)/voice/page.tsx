@@ -11,7 +11,7 @@ export default function VoicePage() {
         <p className="mt-1 text-sm text-muted">“마트에서 3천원 결제했어”, “어제 월급 300만원 들어왔어”처럼 말하거나 입력하면 바로 추가돼요.</p>
       </header>
       <VoiceAdd autoStart large />
-      <ul className="space-y-1 rounded-2xl bg-surface p-4 text-sm text-muted">
+      <ul className="space-y-1 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
         <li>· 금액은 꼭 넣어주세요 (3천원, 12,000원, 3만5천원)</li>
         <li>· 날짜를 빼면 오늘, “어제”, “15일”도 알아들어요</li>
         <li>· 카테고리는 가게 이름과 자동 분류 규칙으로 정해요. 틀리면 ‘수정’을 누르세요</li>

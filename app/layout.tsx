@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+import { DESIGN_COOKIE, parseDesign, parseTheme, THEME_COOKIE, themeBackgrounds } from "@/lib/theme";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
@@ -10,19 +12,30 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f5f1" },
-    { media: "(prefers-color-scheme: dark)", color: "#141412" },
-  ],
-};
+async function readTheme() {
+  return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+}
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await readTheme();
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: theme === "system"
+      ? [
+          { media: "(prefers-color-scheme: light)", color: themeBackgrounds.light },
+          { media: "(prefers-color-scheme: dark)", color: themeBackgrounds.dark },
+        ]
+      : themeBackgrounds[theme],
+  };
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const theme = await readTheme();
+  const design = parseDesign((await cookies()).get(DESIGN_COOKIE)?.value);
   return (
-    <html lang="ko">
+    <html lang="ko" data-theme={theme === "system" ? undefined : theme} data-design={design}>
       <head>
         <link
           rel="stylesheet"

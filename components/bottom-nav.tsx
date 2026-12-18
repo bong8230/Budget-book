@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 const tabs = [
@@ -25,8 +25,7 @@ export function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
                 aria-current={active ? "page" : undefined}
                 className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "text-muted"}`}
               >
-                <Icon />
-                {label}
+                <TabLabel icon={Icon} label={label} />
                 {href === "/inbox" && pendingCount > 0 && (
                   <span className="tabular absolute top-1 left-1/2 ml-2 min-w-4 rounded-full bg-expense px-1 text-center text-[10px] leading-4 text-white">
                     {pendingCount > 99 ? "99+" : pendingCount}
@@ -38,6 +37,17 @@ export function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
         })}
       </ul>
     </nav>
+  );
+}
+
+/** 누른 탭의 화면이 올 때까지 깜빡인다. (app)/loading.tsx 는 달력에서 달·날짜 이동을 멈추게 해서 쓰지 않는다 */
+function TabLabel({ icon: Icon, label }: { icon: () => React.ReactNode; label: string }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span className={`flex flex-col items-center gap-0.5 ${pending ? "animate-pulse text-accent" : ""}`}>
+      <Icon />
+      {label}
+    </span>
   );
 }
 

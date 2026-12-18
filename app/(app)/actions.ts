@@ -55,6 +55,11 @@ function str(formData: FormData, key: string, max = 200) {
   return String(formData.get(key) ?? "").trim().slice(0, max);
 }
 
+/** 그 날짜가 선택된 달력 */
+function dayUrl(day: string) {
+  return `/transactions?month=${day.slice(0, 7)}&day=${day}`;
+}
+
 function optionalId(formData: FormData, key: string): string | null {
   const v = String(formData.get(key) ?? "");
   return UUID.test(v) ? v : null;
@@ -106,7 +111,7 @@ function notifyAdded(ctx: AppContext, t: { type: TransactionType; amount: number
     notifyLedger(ctx.ledger.id, ctx.user.id, {
       title: `${me}님이 내역을 입력했어요`,
       body: `${formatSigned(t.amount, t.type)}${t.memo ? ` · ${t.memo}` : ""}`,
-      url: `/transactions?month=${t.occurredOn.slice(0, 7)}`,
+      url: dayUrl(t.occurredOn),
     }).catch(() => {}),
   );
 }
@@ -197,8 +202,7 @@ export async function createTransactionAction(_: FormState, formData: FormData):
   refreshAll();
   const back = str(formData, "back", 20);
   if (back === "/recurring") redirect("/recurring");
-  if (back === "calendar") redirect(`/transactions?view=calendar&month=${v.occurredOn.slice(0, 7)}&day=${v.occurredOn}`);
-  redirect(`/transactions?month=${v.occurredOn.slice(0, 7)}`);
+  redirect(dayUrl(v.occurredOn));
 }
 
 export async function updateTransactionAction(_: FormState, formData: FormData): Promise<FormState> {
@@ -225,17 +229,17 @@ export async function updateTransactionAction(_: FormState, formData: FormData):
   if (error) return { error: "수정하지 못했어요. 다시 시도해주세요" };
   refreshAll();
   const suggest = before ? await ruleSuggestQuery(ctx, ruleKeyword(before.merchant, v.memo), v.categoryId, before.category_id) : "";
-  redirect(`/transactions?month=${v.occurredOn.slice(0, 7)}${suggest ? `&${suggest}` : ""}`);
+  redirect(`${dayUrl(v.occurredOn)}${suggest ? `&${suggest}` : ""}`);
 }
 
 export async function deleteTransactionAction(formData: FormData) {
   const id = requiredId(formData, "id");
-  const month = str(formData, "month", 7);
+  const day = str(formData, "day", 10);
   const { db } = await getAppContext();
   const { error } = await deleteTransaction(db, id);
   if (error) redirect(`/transactions/${id}?error=delete`);
   refreshAll();
-  redirect(/^\d{4}-\d{2}$/.test(month) ? `/transactions?month=${month}` : "/transactions");
+  redirect(/^\d{4}-\d{2}-\d{2}$/.test(day) ? dayUrl(day) : "/transactions");
 }
 
 /**

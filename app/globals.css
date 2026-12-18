@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
   --bg: #f6f5f1;
   --surface: #ffffff;
   --surface-2: #efede7;
   --ink: #1d1c1a;
   --muted: #6f6b63;
-  --line: #e2dfd7;
+  --line: #cecac1;
   --accent: #1f6f5c;
   --accent-ink: #ffffff;
   --income: #1f6f5c;
@@ -18,13 +20,14 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
+    color-scheme: dark;
     --bg: #141412;
     --surface: #1d1c1a;
     --surface-2: #26251f;
     --ink: #f1efe9;
     --muted: #a39e94;
-    --line: #34322c;
+    --line: #44423c;
     --accent: #4fb39a;
     --accent-ink: #0e1a17;
     --income: #4fb39a;
@@ -34,6 +37,74 @@
     --chart-income: #2f9c83;
     --chart-expense: #d4643f;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141412;
+  --surface: #1d1c1a;
+  --surface-2: #26251f;
+  --ink: #f1efe9;
+  --muted: #a39e94;
+  --line: #44423c;
+  --accent: #4fb39a;
+  --accent-ink: #0e1a17;
+  --income: #4fb39a;
+  --expense: #e07a5f;
+  --warn: #e0a84f;
+  --chart-income: #2f9c83;
+  --chart-expense: #d4643f;
+}
+
+:root[data-theme="black"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #161616;
+  --ink: #ffffff;
+  --muted: #ababab;
+  --line: #383838;
+  --accent: #62d6b6;
+  --accent-ink: #001c15;
+  --income: #62d6b6;
+  --expense: #ff907b;
+  --warn: #f6bf63;
+  --chart-income: #43b99a;
+  --chart-expense: #ef795e;
+}
+
+:root[data-theme="pink"] {
+  color-scheme: light;
+  --bg: #fff0f5;
+  --surface: #fffbfd;
+  --surface-2: #fbe2ed;
+  --ink: #3d1b2d;
+  --muted: #795569;
+  --line: #e1bbcc;
+  --accent: #aa3269;
+  --accent-ink: #ffffff;
+  --income: #166c60;
+  --expense: #b52e51;
+  --warn: #95520b;
+  --chart-income: #148476;
+  --chart-expense: #cf426e;
+}
+
+:root[data-theme="navy"] {
+  color-scheme: dark;
+  --bg: #0c172c;
+  --surface: #152440;
+  --surface-2: #213455;
+  --ink: #edf4ff;
+  --muted: #a4b5d1;
+  --line: #394e70;
+  --accent: #90bcff;
+  --accent-ink: #0c172c;
+  --income: #64d6bf;
+  --expense: #ff998b;
+  --warn: #f5c568;
+  --chart-income: #3fbda6;
+  --chart-expense: #f78376;
 }
 
 @theme inline {
@@ -59,6 +130,105 @@ body {
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+}
+
+/* 화면 디자인은 기기별 색상 테마와 독립적으로 적용한다. */
+[data-design="default"] {
+  --action-fill: var(--accent);
+  --action-ink: var(--accent-ink);
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+}
+
+[data-design="wise"] {
+  --action-fill: #9fe870;
+  --action-ink: #163300;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.5rem;
+  --button-radius: 999px;
+}
+
+[data-design="nerdwallet"] {
+  --action-fill: #006642;
+  --action-ink: #ffffff;
+  --radius-lg: 0.125rem;
+  --radius-xl: 0.125rem;
+  --radius-2xl: 0.25rem;
+  --button-radius: 0.125rem;
+}
+
+[data-design="revolut"] {
+  --action-fill: #494fdf;
+  --action-ink: #ffffff;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1.25rem;
+  --button-radius: 999px;
+}
+
+:root[data-design] .bg-accent.text-accent-ink {
+  background-color: var(--action-fill);
+  color: var(--action-ink);
+}
+
+:root[data-design] :is(button, a).bg-accent.rounded-xl {
+  border-radius: var(--button-radius, var(--radius-xl));
+}
+
+:root[data-design="wise"] h1 {
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+:root[data-design="nerdwallet"] .rounded-2xl.bg-surface {
+  border-top: 2px solid var(--action-fill);
+}
+
+:root[data-design="revolut"] h1 {
+  font-size: 1.375rem;
+  line-height: 1.35;
+  letter-spacing: -0.04em;
+}
+
+:root[data-design="revolut"] .rounded-2xl.bg-surface {
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--action-fill) 5%, transparent), transparent 55%);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 7%);
+}
+
+.design-preview {
+  display: grid;
+  flex-basis: 100%;
+  gap: 5px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-2xl) * 0.65);
+}
+
+.design-preview[data-design="nerdwallet"] {
+  border-top: 2px solid var(--action-fill);
+}
+
+.design-preview[data-design="revolut"] {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--action-fill) 12%, var(--surface)), var(--surface));
+}
+
+.design-preview span {
+  height: 4px;
+  width: 40%;
+  border-radius: var(--button-radius, 3px);
+  background: var(--ink);
+}
+
+.design-preview span:nth-child(2) {
+  width: 80%;
+  background: var(--line);
+}
+
+.design-preview span:last-child {
+  width: 60%;
+  height: 12px;
+  margin-top: 3px;
+  background: var(--action-fill);
 }
 
 .tabular {

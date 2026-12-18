@@ -84,11 +84,48 @@ test("직접 입력한 지출이 내역·홈·예산에 반영된다", async ({ 
   await expect(page.getByText("987,700원")).toBeVisible();
 });
 
+test("입력 화면에서 저장 버튼이 스크롤 없이 보인다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  // 아이폰 17 홈 화면 앱, 주소창이 있는 브라우저, 아이폰 SE
+  for (const viewport of [{ width: 402, height: 812 }, { width: 402, height: 680 }, { width: 375, height: 667 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/transactions/new");
+    const save = page.getByRole("button", { name: "저장" });
+    const nav = (await page.getByRole("navigation").last().boundingBox())!;
+    for (const plan of ["일시불", "반복"]) {
+      await page.getByRole("radio", { name: plan }).click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const box = (await save.boundingBox())!;
+      expect(box.y).toBeGreaterThan(0);
+      expect(box.y + box.height, `${viewport.height} ${plan}`).toBeLessThanOrEqual(nav.y);
+    }
+    if (viewport.height === 812) {
+      await page.getByRole("radio", { name: "일시불" }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test("고른 테마와 디자인이 다시 열어도 유지된다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/settings");
+  await page.getByRole("radio", { name: "네이비" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "navy");
+  await page.getByRole("radio", { name: "Wise" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-design", "wise");
+
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "navy");
+  await expect(page.locator("html")).toHaveAttribute("data-design", "wise");
+});
+
 test("달력 보기: 날짜별 합계와 그날 내역, 그날로 바로 입력", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/transactions");
-  await page.getByRole("navigation", { name: "보기 방식" }).getByRole("link", { name: "달력" }).click();
-  await expect(page).toHaveURL(/view=calendar/);
+  // 기본 보기가 달력이다
+  const views = page.getByRole("navigation", { name: "보기 방식" });
+  await expect(views.getByRole("link", { name: "달력" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(/번째 주 지출 12300원, 이번 달 누적 12300원/)).toBeAttached();
 
   const iso = `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`;
   const cell = page.getByRole("link", { name: new RegExp(`^${t.d}일, .*지출 12300원`) });
@@ -96,13 +133,17 @@ test("달력 보기: 날짜별 합계와 그날 내역, 그날로 바로 입력"
   await expect(cell).toContainText("-1.2만");
   await expect(page.getByRole("link", { name: /점심/ })).toContainText("-12,300원");
 
-  // 달을 넘겨도 달력 보기가 유지된다
+  // 달을 넘겨도 고른 보기가 유지된다
   const prev = t.m === 1 ? `${t.y - 1}-12` : `${t.y}-${String(t.m - 1).padStart(2, "0")}`;
   await page.getByRole("link", { name: "이전 달" }).click();
-  await expect(page).toHaveURL(new RegExp(`month=${prev}&view=calendar`));
+  await expect(page).toHaveURL(new RegExp(`month=${prev}$`));
+  await expect(page.getByRole("region", { name: "달력" })).toBeVisible();
   await expect(page.getByRole("link", { name: "+ 이 날 추가" })).toHaveCount(0); // 다른 달은 선택 없음
+  await views.getByRole("link", { name: "목록" }).click();
+  await expect(page).toHaveURL(new RegExp(`month=${prev}&view=list`));
   await page.getByRole("link", { name: "다음 달" }).click();
-  await expect(page).toHaveURL(new RegExp(`month=${iso.slice(0, 7)}&view=calendar`));
+  await expect(page).toHaveURL(new RegExp(`month=${iso.slice(0, 7)}&view=list`));
+  await views.getByRole("link", { name: "달력" }).click();
 
   await page.getByRole("link", { name: "+ 이 날 추가" }).click();
   await expect(page).toHaveURL(new RegExp(`/transactions/new\\?date=${iso}`));

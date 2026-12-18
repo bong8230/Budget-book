@@ -43,18 +43,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       </header>
 
       {error && ERRORS[error] && (
-        <p role="alert" className="rounded-2xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="rounded-2xl border border-line bg-surface p-3 text-sm text-expense">
           {ERRORS[error]}
         </p>
       )}
       {done && DONE[done] && (
-        <p role="status" className="rounded-2xl bg-surface p-3 text-sm text-income">
+        <p role="status" className="rounded-2xl border border-line bg-surface p-3 text-sm text-income">
           {DONE[done]}
         </p>
       )}
 
       {items.length === 0 ? (
-        <div className="rounded-2xl bg-surface p-8 text-center text-sm text-muted">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">
           <p>확인할 내역이 없어요.</p>
           <Link href="/settings#import" className="mt-2 inline-block text-accent">
             자동 가져오기 설정
@@ -83,7 +83,7 @@ function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categ
   const tags = [item.type === "transfer" ? "이체" : categoryName, methodName].filter(Boolean);
 
   return (
-    <li className="rounded-2xl bg-surface p-4">
+    <li className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-semibold">{item.merchant || "알 수 없는 내역"}</p>

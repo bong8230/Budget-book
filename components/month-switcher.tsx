@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { monthLabel, shiftMonth } from "./format";
 
-/** query: 달을 바꿔도 유지할 다른 검색 조건 (예: "view=calendar") */
+/** query: 달을 바꿔도 유지할 다른 검색 조건 (예: "view=list") */
 export function MonthSwitcher({ month, basePath, query }: { month: string; basePath: string; query?: string }) {
   const extra = query ? `&${query}` : "";
   return (

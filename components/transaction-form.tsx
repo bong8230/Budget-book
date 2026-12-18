@@ -72,8 +72,12 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
     });
   }
 
+  // -mb-12: 본문 아래 여백(pb-28)에서 하단 메뉴 높이만 남긴다. 9.5rem 은 위쪽 제목과 하단 메뉴 자리
   return (
-    <form action={formAction} className="flex min-h-[calc(100dvh-4rem)] flex-col gap-4">
+    <form
+      action={formAction}
+      className="-mb-12 flex min-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col gap-2.5"
+    >
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="amount" value={amount} />
@@ -101,7 +105,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
 
       <output
         aria-live="polite"
-        className={`tabular block py-2 text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
+        className={`tabular block py-1 text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
       >
         {formatWon(amount)}
       </output>
@@ -147,7 +151,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         </div>
       )}
 
-      <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 rounded-2xl bg-surface px-4 py-3 text-sm">
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm">
         {effectivePlan === "installment" && (
           <>
             <label htmlFor="months" className="text-muted">
@@ -250,32 +254,34 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         />
       </div>
 
-      {state?.error && (
-        <p role="alert" className="text-sm text-expense">
-          {state.error}
-        </p>
-      )}
-
-      <div className="mt-auto grid grid-cols-3 gap-2">
-        {KEYS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => press(k)}
-            aria-label={k === "del" ? "지우기" : k}
-            className="tabular h-14 rounded-xl bg-surface text-xl font-semibold active:bg-surface-2"
-          >
-            {k === "del" ? "⌫" : k}
-          </button>
-        ))}
+      {/* 할부·반복처럼 입력칸이 늘어나도 숫자판과 저장 버튼은 항상 하단 메뉴 위에 보인다 */}
+      <div className="sticky bottom-[calc(3.625rem+env(safe-area-inset-bottom))] z-10 mt-auto space-y-2 bg-bg pt-1 pb-2">
+        {state?.error && (
+          <p role="alert" className="text-sm text-expense">
+            {state.error}
+          </p>
+        )}
+        <div className="grid grid-cols-3 gap-1.5">
+          {KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => press(k)}
+              aria-label={k === "del" ? "지우기" : k}
+              className="tabular h-[clamp(2.5rem,6dvh,3.5rem)] rounded-xl border border-line bg-surface text-xl font-semibold active:bg-surface-2"
+            >
+              {k === "del" ? "⌫" : k}
+            </button>
+          ))}
+        </div>
+        <button
+          type="submit"
+          disabled={pending || amount <= 0}
+          className="h-12 w-full rounded-xl bg-accent text-lg font-bold text-accent-ink disabled:opacity-40"
+        >
+          {pending ? "저장 중…" : submitLabel}
+        </button>
       </div>
-      <button
-        type="submit"
-        disabled={pending || amount <= 0}
-        className="h-14 rounded-xl bg-accent text-lg font-bold text-accent-ink disabled:opacity-40"
-      >
-        {pending ? "저장 중…" : submitLabel}
-      </button>
     </form>
   );
 }

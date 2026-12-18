@@ -38,14 +38,14 @@ export default async function NewTransactionPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title={item ? `${item.name} 입력` : "내역 입력"} back={item ? "/recurring" : day ? `/transactions?view=calendar&month=${day.slice(0, 7)}&day=${day}` : "/transactions"} />
+      <PageHeader title={item ? `${item.name} 입력` : "내역 입력"} back={item ? "/recurring" : day ? `/transactions?month=${day.slice(0, 7)}&day=${day}` : "/transactions"} />
       <TransactionForm
         categories={toOptions(categories ?? [])}
         paymentMethods={toPaymentOptions(methods ?? [])}
         action={createTransactionAction}
         allowPlans={!item}
         initial={initial}
-        hidden={item ? { back: "/recurring" } : day ? { back: "calendar" } : undefined}
+        hidden={item ? { back: "/recurring" } : undefined}
       />
     </>
   );

@@ -42,11 +42,11 @@ export default async function HomePage() {
       <BudgetGauge limit={budget ? Number(budget.amount) : null} spent={expense} />
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-surface p-4">
+        <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-xs text-muted">수입</p>
           <p className="tabular mt-1 font-bold text-income">{formatWon(income)}</p>
         </div>
-        <div className="rounded-2xl bg-surface p-4">
+        <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-xs text-muted">지출</p>
           <p className="tabular mt-1 font-bold">{formatWon(expense)}</p>
         </div>
@@ -65,7 +65,7 @@ export default async function HomePage() {
       )}
 
       {recurring.length > 0 && (
-        <section className="rounded-2xl bg-surface p-4">
+        <section className="rounded-2xl border border-line bg-surface p-4">
           <Link href="/recurring" className="flex items-baseline justify-between">
             <h2 className="font-semibold">이번 달 나갈 돈</h2>
             <span className="tabular text-sm">
@@ -79,9 +79,9 @@ export default async function HomePage() {
             </span>
           </Link>
           {upcoming.length > 0 && (
-            <ul className="mt-2 space-y-1 text-sm">
+            <ul className="mt-2 divide-y divide-line text-sm">
               {upcoming.slice(0, 3).map((r) => (
-                <li key={`${r.item.id}-${r.dueDate}`} className="tabular flex justify-between">
+                <li key={`${r.item.id}-${r.dueDate}`} className="tabular flex justify-between py-2 last:pb-0">
                   <span className={r.dueDate < today ? "text-expense" : ""}>
                     {Number(r.dueDate.slice(8))}일 {r.item.name}
                     {r.dueDate < today ? " (지남)" : ""}

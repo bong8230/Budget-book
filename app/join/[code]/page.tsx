@@ -49,7 +49,7 @@ export default async function JoinPage({
         배우자가 함께 쓰는 가계부에 초대했어요. 참여를 요청하면 가계부를 만든 사람이 승인한 뒤 함께 쓸 수 있어요.
       </p>
       {error && ERRORS[error] && (
-        <p role="alert" className="mt-4 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mt-4 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           {ERRORS[error]}
         </p>
       )}

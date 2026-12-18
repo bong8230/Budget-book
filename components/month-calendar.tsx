@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { monthWeeks } from "@/lib/report/weeks";
 import type { TransactionRow } from "./transaction-list";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -37,59 +38,80 @@ export function MonthCalendar({
   today: string;
   hrefFor: (day: string) => string;
 }) {
-  const [y, m] = month.split("-").map(Number);
-  const firstWeekday = new Date(y, m - 1, 1).getDay();
-  const days = new Date(y, m, 0).getDate();
   const totals = dailyTotals(items);
-
-  const cells: (string | null)[] = Array(firstWeekday).fill(null);
-  for (let d = 1; d <= days; d++) cells.push(`${month}-${String(d).padStart(2, "0")}`);
-  while (cells.length % 7) cells.push(null);
+  const weeks = monthWeeks(month, new Map([...totals].map(([day, t]) => [day, t.expense])));
+  const columns = "grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] divide-x divide-line";
 
   return (
-    <section className="rounded-2xl bg-surface p-2" aria-label="달력">
-      <div className="grid grid-cols-7 pb-1 text-center text-xs text-muted">
+    <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-label="달력">
+      <div className={`${columns} text-center text-xs text-muted`}>
+        <span aria-hidden className="bg-surface-2" />
         {WEEKDAYS.map((w, i) => (
-          <span key={w} className={i === 0 ? "text-expense" : undefined}>
+          <span key={w} className={`py-1.5 ${i === 0 ? "text-expense" : ""}`}>
             {w}
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-0.5">
-        {cells.map((day, i) => {
-          if (!day) return <span key={`blank-${i}`} aria-hidden />;
-          const t = totals.get(day);
-          const d = Number(day.slice(8));
-          const isSelected = day === selected;
-          const isToday = day === today;
-          const label = `${d}일${t ? `, 수입 ${t.income}원, 지출 ${t.expense}원` : ", 내역 없음"}`;
-          return (
-            <Link
-              key={day}
-              href={hrefFor(day)}
-              scroll={false}
-              replace
-              aria-label={label}
-              aria-current={isSelected ? "date" : undefined}
-              className={`tabular flex min-h-14 flex-col items-center rounded-lg px-0.5 pt-1 pb-1 text-center leading-tight ${
-                isSelected ? "bg-accent text-accent-ink" : "active:bg-surface-2"
-              }`}
-            >
-              <span
-                className={`grid size-6 place-items-center rounded-full text-[13px] ${
-                  isToday && !isSelected ? "ring-1 ring-accent font-semibold" : ""
-                } ${!isSelected && i % 7 === 0 ? "text-expense" : ""}`}
-              >
-                {d}
-              </span>
-              {t && t.income > 0 && (
-                <span className={`w-full truncate text-[10px] ${isSelected ? "" : "text-income"}`}>+{compactWon(t.income)}</span>
+      {weeks.map((week, w) => {
+        const firstDay = week.days.find((d) => d !== null)!;
+        // 아직 오지 않은 주는 비워 둔다
+        const showTotal = week.spent > 0 || firstDay <= today;
+        return (
+          <div key={firstDay} className={`${columns} border-t border-line`}>
+            <div className="tabular flex min-w-0 flex-col items-center justify-center bg-surface-2 px-0.5 text-center leading-tight">
+              {showTotal && (
+                <>
+                  <span className="sr-only">
+                    {w + 1}번째 주 지출 {week.spent}원, 이번 달 누적 {week.cumulative}원
+                  </span>
+                  <span aria-hidden className="w-full truncate text-[11px] font-semibold">
+                    {compactWon(week.spent)}
+                  </span>
+                  <span aria-hidden className="mt-1 text-[9px] text-muted">
+                    누적
+                  </span>
+                  <span aria-hidden className="w-full truncate text-[10px] text-muted">
+                    {compactWon(week.cumulative)}
+                  </span>
+                </>
               )}
-              {t && t.expense > 0 && <span className="w-full truncate text-[10px]">-{compactWon(t.expense)}</span>}
-            </Link>
-          );
-        })}
-      </div>
+            </div>
+            {week.days.map((day, i) => {
+              if (!day) return <span key={`blank-${i}`} aria-hidden />;
+              const t = totals.get(day);
+              const d = Number(day.slice(8));
+              const isSelected = day === selected;
+              const isToday = day === today;
+              const label = `${d}일${t ? `, 수입 ${t.income}원, 지출 ${t.expense}원` : ", 내역 없음"}`;
+              return (
+                <Link
+                  key={day}
+                  href={hrefFor(day)}
+                  scroll={false}
+                  replace
+                  aria-label={label}
+                  aria-current={isSelected ? "date" : undefined}
+                  className={`tabular flex min-h-15 min-w-0 flex-col items-center px-0.5 pt-1 pb-1 text-center leading-tight ${
+                    isSelected ? "bg-accent text-accent-ink" : "active:bg-surface-2"
+                  }`}
+                >
+                  <span
+                    className={`grid size-6 place-items-center rounded-full text-[13px] ${
+                      isToday && !isSelected ? "ring-1 ring-accent font-semibold" : ""
+                    } ${!isSelected && i === 0 ? "text-expense" : ""}`}
+                  >
+                    {d}
+                  </span>
+                  {t && t.income > 0 && (
+                    <span className={`w-full truncate text-[10px] ${isSelected ? "" : "text-income"}`}>+{compactWon(t.income)}</span>
+                  )}
+                  {t && t.expense > 0 && <span className="w-full truncate text-[10px]">-{compactWon(t.expense)}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })}
     </section>
   );
 }

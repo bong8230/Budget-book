@@ -105,7 +105,7 @@ export function AiChat() {
   return (
     <div className="flex min-h-[calc(100dvh-10rem)] flex-col">
       {status && (
-        <div className="mb-3 rounded-xl bg-surface px-3 py-2 text-xs text-muted">
+        <div className="mb-3 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted">
           {!status.enabled ? (
             "서버에 AI 키가 설정되지 않았어요."
           ) : !status.hasBudget ? (
@@ -125,7 +125,7 @@ export function AiChat() {
 
       <div className="flex-1 space-y-3" aria-live="polite">
         {turns.length === 0 && (
-          <div className="rounded-2xl bg-surface p-4">
+          <div className="rounded-2xl border border-line bg-surface p-4">
             <p className="font-semibold">무엇이든 물어보거나 기록을 맡기세요</p>
             <p className="mt-1 text-sm text-muted">말로 입력하면 바로 가계부에 추가하고, 지출을 대신 계산해 드려요.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -140,7 +140,7 @@ export function AiChat() {
 
         {turns.map((t, i) => (
           <div key={i} className={t.role === "user" ? "flex justify-end" : ""}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] whitespace-pre-wrap ${t.role === "user" ? "bg-accent text-accent-ink" : "bg-surface"}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] whitespace-pre-wrap ${t.role === "user" ? "bg-accent text-accent-ink" : "border border-line bg-surface"}`}>
               {t.text}
             </div>
             {t.added?.map((a) => (
@@ -212,7 +212,7 @@ export function AiChat() {
           }),
         )}
 
-        {busy && <div className="w-24 animate-pulse rounded-2xl bg-surface px-4 py-2.5 text-sm text-muted">생각 중…</div>}
+        {busy && <div className="w-24 animate-pulse rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm text-muted">생각 중…</div>}
         {error && (
           <p role="alert" className="text-sm text-expense">
             {error}

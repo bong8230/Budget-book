@@ -57,12 +57,12 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
       <PageHeader title="반복·할부" back="/" />
 
       {error && ERRORS[error] && (
-        <p role="alert" className="mb-3 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           {ERRORS[error]}
         </p>
       )}
 
-      <section className="mb-6 rounded-2xl bg-surface p-4">
+      <section className="mb-6 rounded-2xl border border-line bg-surface p-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">{monthLabel(month)}</h2>
           <p className="tabular text-sm">
@@ -109,7 +109,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         <p className="mt-3 text-xs text-muted">자동 등록 항목은 날짜가 되면 내역에 들어가요. 수동 항목은 이름(키워드)이 같고 금액이 ±10% 안인 거래가 있으면 처리됨으로 바뀌어요.</p>
       </section>
 
-      <section className="mb-6 rounded-2xl bg-surface p-4" aria-label="할부">
+      <section className="mb-6 rounded-2xl border border-line bg-surface p-4" aria-label="할부">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">할부 진행 중</h2>
           {activeInstallments.length > 0 && (
@@ -150,7 +150,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
           <h2 className="mb-2 px-1 text-sm font-semibold text-muted">혹시 반복 결제인가요?</h2>
           <ul className="space-y-2">
             {suggestions.map((s) => (
-              <li key={s.keyword} className="flex items-center gap-3 rounded-2xl bg-surface p-4">
+              <li key={s.keyword} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{s.merchant}</span>
                   <span className="tabular block text-xs text-muted">
@@ -172,7 +172,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         </section>
       )}
 
-      <section id="form" className="scroll-mt-4 rounded-2xl bg-surface p-4">
+      <section id="form" className="scroll-mt-4 rounded-2xl border border-line bg-surface p-4">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="font-semibold">{editing ? `‘${editing.name}’ 수정` : "반복 추가"}</h2>
           {editing && (

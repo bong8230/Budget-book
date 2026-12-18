@@ -12,11 +12,17 @@ import { SignOutButton } from "./sign-out-button";
 import { NameForm } from "./name-form";
 import { DeleteAccount } from "./delete-account";
 import Link from "next/link";
+import { cookies } from "next/headers";
+import { DESIGN_COOKIE, parseDesign, parseTheme, THEME_COOKIE } from "@/lib/theme";
+import { DesignPicker, ThemePicker } from "./theme-picker";
 
 export const metadata = { title: "설정 · 우리집 가계부" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
   const { welcome } = await searchParams;
+  const preferences = await cookies();
+  const theme = parseTheme(preferences.get(THEME_COOKIE)?.value);
+  const design = parseDesign(preferences.get(DESIGN_COOKIE)?.value);
   const { db, user, ledger, members } = await getAppContext();
   const month = monthKey();
   const isOwner = members.find((m) => m.userId === user.id)?.role === "owner";
@@ -79,6 +85,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <BudgetForm month={month} current={budget ? Number(budget.amount) : null} />
       </Section>
 
+      <Section title="화면 테마">
+        <ThemePicker current={theme} />
+      </Section>
+
+      <Section title="화면 디자인">
+        <DesignPicker current={design} />
+      </Section>
+
       <Section title="가계부 관리">
         <nav className="-my-1 divide-y divide-line">
           {[
@@ -138,7 +152,7 @@ function Section({ title, id, children }: { title: string; id?: string; children
   return (
     <section id={id} className="scroll-mt-4">
       <h2 className="mb-2 px-1 text-sm font-semibold text-muted">{title}</h2>
-      <div className="rounded-2xl bg-surface p-4">{children}</div>
+      <div className="rounded-2xl border border-line bg-surface p-4">{children}</div>
     </section>
   );
 }

@@ -28,17 +28,17 @@ export default async function EditTransactionPage({
 
   return (
     <>
-      <PageHeader title="내역 수정" back={`/transactions?month=${tx.occurred_on.slice(0, 7)}`}>
+      <PageHeader title="내역 수정" back={`/transactions?month=${tx.occurred_on.slice(0, 7)}&day=${tx.occurred_on}`}>
         <form action={deleteTransactionAction}>
           <input type="hidden" name="id" value={tx.id} />
-          <input type="hidden" name="month" value={tx.occurred_on.slice(0, 7)} />
+          <input type="hidden" name="day" value={tx.occurred_on} />
           <button type="submit" className="text-sm text-expense">
             삭제
           </button>
         </form>
       </PageHeader>
       {error === "delete" && (
-        <p role="alert" className="mb-3 rounded-xl bg-surface p-3 text-sm text-expense">
+        <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
       )}
