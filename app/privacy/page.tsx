@@ -4,7 +4,7 @@ export const metadata = { title: "개인정보 처리 안내 · 우리집 가계
 
 export default function PrivacyPage() {
   return (
-    <main className="safe-top mx-auto max-w-md space-y-5 px-5 py-6 text-sm leading-relaxed">
+    <main className="safe-top mx-auto max-w-md space-y-5 px-5 pb-6 text-sm leading-relaxed">
       <Link href="/settings" className="text-muted">
         ‹ 설정
       </Link>

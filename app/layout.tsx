@@ -30,6 +30,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body className="min-h-dvh font-sans antialiased">
+        <div className="status-bar-fill" aria-hidden="true" />
         {children}
         <ServiceWorkerRegister />
       </body>

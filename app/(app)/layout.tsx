@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <>
-      <main className="safe-top mx-auto max-w-md px-4 pt-4 pb-28">{children}</main>
+      <main className="safe-top mx-auto max-w-md px-4 pb-28">{children}</main>
       <AddButton />
       <BottomNav pendingCount={pending?.length ?? 0} />
       <RealtimeRefresh ledgerId={ledger.id} />

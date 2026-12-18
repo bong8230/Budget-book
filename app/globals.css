@@ -69,8 +69,21 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* @layer 밖이라 Tailwind의 pt-*, py-* 보다 우선한다. 기본 상단 여백 1rem을 여기서 함께 준다 */
 .safe-top {
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
+/* iOS 26+ 홈 화면 앱은 맨 위에 불투명한 fixed 요소가 없으면 상태바 아래까지 블러를 씌운다.
+   조건: 화면 너비 90% 이상, 높이 10px 초과, 불투명 배경, backdrop-filter 없음.
+   홈 화면 앱에서는 safe-area-inset-top이 0일 수 있어 최소 높이를 둔다 */
+.status-bar-fill {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: max(12px, env(safe-area-inset-top));
+  background-color: var(--bg);
+  pointer-events: none;
 }
 
 /* Tailwind v4는 버튼 커서를 기본값으로 두므로, 누를 수 있는 요소는 손가락 커서로 */
