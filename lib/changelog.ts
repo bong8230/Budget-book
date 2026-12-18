@@ -6,6 +6,16 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.6.1",
+    date: "2026-12-19",
+    changes: [
+      "알림 스위치를 눌러도 반응이 없던 경우에 이유와 해결 방법 표시",
+      "시험 알림 버튼을 알림이 꺼져 있어도 표시하고, 누르면 알림을 켠 뒤 바로 발송",
+      "시험 알림이 이 기기에 실제로 도착했는지 확인해서 표시",
+      "PC 엣지 브라우저에서도 알림 받기",
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-19",
     changes: ["확인 대기를 아래 메뉴에서 빼고 홈 오른쪽 위 종 모양으로 이동, 기다리는 건수 표시", "리포트에서 지출을 결제수단별로도 보기"],

@@ -203,6 +203,20 @@ test("달 시작일을 바꾸면 내역의 한 달이 그 날짜부터 시작한
   await expect(page.getByText("저장했어요")).toBeVisible();
 });
 
+test("알림을 허용하지 않으면 이유를 보여 주고 다시 누를 수 있다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Notification.requestPermission = async () => "default";
+  });
+  await page.goto("/settings/notifications");
+  await expect(page.getByRole("button", { name: "알림 켜고 시험 알림 보내기" })).toBeVisible();
+  const toggle = page.getByRole("switch", { name: "푸시 알림" });
+  await toggle.click();
+  await expect(page.getByText(/알림이 아직 허용되지 않았어요.*오류 PERM/)).toBeVisible();
+  await expect(toggle).toBeEnabled();
+});
+
 test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings/import");

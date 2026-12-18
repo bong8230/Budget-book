@@ -40,12 +40,25 @@ describe('notifyUsers', () => {
   });
   it('sends to every subscription with the real web-push exports', async () => {
     mocks.send.mockResolvedValue({ statusCode: 201 });
-    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 0 });
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 0, expired: 0 });
     expect(mocks.send).toHaveBeenCalledOnce();
   });
   it('reports a failed delivery', async () => {
     mocks.send.mockRejectedValue(Object.assign(new Error('forbidden'), { statusCode: 403 }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 1 });
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 1, expired: 0 });
+  });
+  it('removes an expired device and does not count it as delivered', async () => {
+    const remove = vi.fn(async () => ({ error: null }));
+    mocks.adminCreate.mockReturnValue({ from: () => ({ select: () => ({ eq: () => ({ in: async () => ({ data: subscriptions, error: null }) }) }), delete: () => ({ eq: remove }) }) });
+    mocks.send.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 410 }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' })).toEqual({ attempted: 1, failed: 0, expired: 1 });
+    expect(remove).toHaveBeenCalledWith('id', 's1');
+  });
+  it('can target a single device', async () => {
+    mocks.send.mockResolvedValue({ statusCode: 201 });
+    expect(await notifyUsers('ledger', ['user'], { title: 't', body: 'b', url: '/' }, 'https://fcm.googleapis.com/other')).toEqual({ attempted: 0, failed: 0, expired: 0 });
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 });

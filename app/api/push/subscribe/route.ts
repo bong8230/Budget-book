@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const s = body.subscription;
   if (typeof s?.endpoint !== 'string' || typeof s.keys?.p256dh !== 'string' || typeof s.keys.auth !== 'string' || s.endpoint.length > 2048 || s.keys.p256dh.length > 256 || s.keys.auth.length > 256) return NextResponse.json({ error: 'Invalid subscription' }, { status: 400 });
   let url: URL; try { url = new URL(s.endpoint); } catch { return NextResponse.json({ error: 'Invalid endpoint' }, { status: 400 }); }
-  if (url.protocol !== 'https:' || !['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'].some(h => url.hostname === h || url.hostname.endsWith(`.${h}`))) return NextResponse.json({ error: 'Unsupported push endpoint' }, { status: 400 });
+  if (url.protocol !== 'https:' || !['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com', 'notify.windows.com'].some(h => url.hostname === h || url.hostname.endsWith(`.${h}`))) return NextResponse.json({ error: 'Unsupported push endpoint' }, { status: 400 });
   let ledgerId = body.ledgerId;
   if (ledgerId === undefined) { const { data } = await db.from('ledger_members').select('ledger_id').eq('user_id', user.id).limit(1).maybeSingle(); ledgerId = data?.ledger_id; }
   if (typeof ledgerId !== 'string') return NextResponse.json({ error: 'Ledger required' }, { status: 400 });

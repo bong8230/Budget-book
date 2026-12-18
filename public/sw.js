@@ -7,6 +7,8 @@ self.addEventListener("install", (event) => {
     caches
       .open(SHELL_CACHE)
       .then((c) => c.add(new Request(OFFLINE_URL, { cache: "reload" })))
+      // 오프라인 화면을 못 받아도 설치는 끝낸다. 설치가 실패하면 푸시를 켤 수 없다
+      .catch(() => {})
       .then(() => self.skipWaiting()),
   );
 });
@@ -36,12 +38,16 @@ self.addEventListener("push", (event) => {
     data = { body: event.data ? event.data.text() : "" };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || "우리집 가계부", {
-      body: data.body || "",
-      icon: "/icon/192",
-      badge: "/icon/192",
-      data: { url: data.url || "/" },
-    }),
+    self.registration
+      .showNotification(data.title || "우리집 가계부", {
+        body: data.body || "",
+        icon: "/icon/192",
+        badge: "/icon/192",
+        data: { url: data.url || "/" },
+      })
+      // 열려 있는 알림 설정 화면에 도착을 알린다 (시험 알림 확인용)
+      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      .then((wins) => wins.forEach((w) => w.postMessage({ type: "push-received", id: data.id }))),
   );
 });
 
