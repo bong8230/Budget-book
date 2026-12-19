@@ -45,7 +45,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const { data: paid } = cancels.length ? await listCancelable(db, ledger.id, [...new Set(cancels.map((i) => Number(i.amount)))], since, todayIso()) : { data: [] };
   const originals = new Map<string, Original[]>(
     cancels.map((item) => {
-      const cancel = { amount: Number(item.amount), merchant: item.merchant, payment_method_id: item.payment_method_id };
+      const cancel = { amount: Number(item.amount), merchant: item.merchant, payment_method_id: item.payment_method_id, occurred_on: item.occurred_on };
       const waiting = items.filter((i) => i.type === "expense" && i.amount != null && !isCancellation(i.raw_text)).map((i) => ({ ...i, amount: Number(i.amount) }));
       return [
         item.id,

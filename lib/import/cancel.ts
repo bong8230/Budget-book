@@ -1,7 +1,7 @@
 import { normalizeMerchant } from "@/lib/categorize/dictionary";
 
-type Payment = { id: string; amount: number; merchant: string | null; title?: string | null; memo?: string | null; payment_method_id: string | null };
-type Cancel = Pick<Payment, "amount" | "merchant" | "payment_method_id">;
+type Payment = { id: string; amount: number; merchant: string | null; title?: string | null; memo?: string | null; payment_method_id: string | null; occurred_on?: string | null };
+type Cancel = Pick<Payment, "amount" | "merchant" | "payment_method_id" | "occurred_on">;
 
 export const isCancellation = (text: string | null | undefined) => /취소/.test(text ?? "");
 
@@ -15,6 +15,8 @@ export function cancelCandidates<T extends Payment>(cancel: Cancel, payments: T[
   const possible = payments.filter(
     (p) =>
       Number(p.amount) === Number(cancel.amount) &&
+      // 취소한 뒤에 한 결제는 원래 결제가 아니다
+      (!cancel.occurred_on || !p.occurred_on || p.occurred_on <= cancel.occurred_on) &&
       (!cancel.payment_method_id || !p.payment_method_id || p.payment_method_id === cancel.payment_method_id),
   );
   const exact = possible.filter((p) => same(p.merchant) || same(p.title) || same(p.memo));

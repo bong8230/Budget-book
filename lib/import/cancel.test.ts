@@ -15,3 +15,7 @@ it("가게를 모르면 금액이 같은 결제를 3건까지 보여 준다", ()
   expect(ids({ ...cancel, merchant: null }, ["a", "b", "c", "d"].map((id) => pay(id, { merchant: "가게" })))).toEqual(["a", "b", "c"]);
   expect(ids(cancel, [pay("no-name")])).toEqual(["no-name"]);
 });
+it("취소한 날보다 나중에 한 결제는 고르지 않는다", () => {
+  const list = [pay("later", { merchant: "행복상점", occurred_on: "2026-12-10" }), pay("same-day", { merchant: "행복상점", occurred_on: "2026-12-01" })];
+  expect(cancelCandidates({ ...cancel, occurred_on: "2026-12-01" }, list).map((p) => p.id)).toEqual(["same-day"]);
+});

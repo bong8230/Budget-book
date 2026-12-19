@@ -7,15 +7,17 @@ export async function addComment(db: SupabaseClient, transactionId: string, body
   return { data: data as string | null, error };
 }
 
+/** 오래된 것부터. 아주 많으면 최근 200개만 */
 export async function listComments(db: SupabaseClient, transactionId: string) {
-  return db
+  const { data, error } = await db
     .from("transaction_comments")
     .select("id,transaction_id,sender_id,body,created_at")
     .eq("transaction_id", transactionId)
-    .order("created_at")
-    .order("id")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(200)
     .returns<TransactionComment[]>();
+  return { data: data?.toReversed() ?? null, error };
 }
 
 /** 내역마다 댓글이 몇 개인지. 목록에 표시하는 용도라 최근 1000개까지만 센다 */

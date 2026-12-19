@@ -12,6 +12,7 @@ export function CommentForm({ id, answer }: { id: string; answer?: { title: stri
   const [body, setBody] = useState("");
   const [title, setTitle] = useState(answer?.title ?? "");
   const [categoryId, setCategoryId] = useState(answer?.categoryId ?? "");
+  const [shown] = useState(answer); // 처음 보여 준 값. 무엇을 바꿨는지 서버가 비교한다
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -25,6 +26,8 @@ export function CommentForm({ id, answer }: { id: string; answer?: { title: stri
         <>
           <input type="hidden" name="answer" value="1" />
           <input type="hidden" name="categoryId" value={categoryId} />
+          <input type="hidden" name="shownTitle" value={shown?.title ?? ""} />
+          <input type="hidden" name="shownCategoryId" value={shown?.categoryId ?? ""} />
           <div className="space-y-1">
             <label htmlFor="answer-title" className="block text-sm text-muted">
               무엇에 썼나요?

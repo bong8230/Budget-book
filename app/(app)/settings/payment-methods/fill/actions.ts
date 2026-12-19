@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getAppContext } from "@/app/_lib/context";
+import { listPaymentMethods } from "@/lib/db/queries";
 
 export type FillState = { ok: boolean; message: string } | undefined;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,6 +14,8 @@ export async function fillPaymentMethodAction(_prev: FillState, formData: FormDa
   if (!UUID.test(methodId)) return { ok: false, message: "결제수단을 골라주세요." };
   if (!ids.length || ids.length > 500 || !ids.every((id) => UUID.test(id))) return { ok: false, message: "채울 내역을 골라주세요." };
   const { db, ledger } = await getAppContext();
+  const { data: methods } = await listPaymentMethods(db, ledger.id);
+  if (!methods?.some((m) => m.id === methodId)) return { ok: false, message: "삭제된 결제수단이에요. 화면을 새로 열어주세요." };
   let filled = 0;
   // 주소 길이 제한 때문에 나눠서 보낸다
   for (let i = 0; i < ids.length; i += 100) {

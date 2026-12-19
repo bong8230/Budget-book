@@ -60,7 +60,7 @@ const TYPES = [
   { value: "transfer", label: "이체" },
 ] as const;
 
-/** 숫자판. 오른쪽 줄로 간단한 계산을 한다 */
+/** 숫자판. 오른쪽 기호 줄은 계산기를 켰을 때만 보인다 */
 const KEYS: { key: CalcKey; text: string; label?: string }[] = [
   ...(["1", "2", "3"] as const).map((key) => ({ key, text: key })),
   { key: "/", text: "÷", label: "나누기" },
@@ -82,6 +82,12 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   const [expr, setExpr] = useState(initial?.amount ? String(initial.amount) : "");
   const amount = evaluate(expr);
   const formula = formatExpression(expr);
+  const [calculator, setCalculator] = useState(false);
+  function toggleCalculator() {
+    // 끄면 계산한 금액만 남긴다
+    if (calculator) setExpr(amount ? String(amount) : "");
+    setCalculator(!calculator);
+  }
   const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
@@ -147,6 +153,18 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
       </div>
 
       <div className="flex items-center justify-end gap-3">
+        <button
+          type="button"
+          aria-label="계산기"
+          aria-pressed={calculator}
+          onClick={toggleCalculator}
+          className={`mr-auto grid size-10 shrink-0 place-items-center rounded-xl border ${calculator ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface text-muted"}`}
+        >
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="5" y="3" width="14" height="18" rx="2" />
+            <path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01" />
+          </svg>
+        </button>
         {/* 식이 길면 방금 누른 뒤쪽이 보이게 왼쪽을 자른다 */}
         {formula && (
           <span aria-label="계산식" className="tabular flex min-w-0 flex-1 justify-end overflow-hidden text-sm whitespace-nowrap text-muted">
@@ -363,8 +381,8 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
             {state.error}
           </p>
         )}
-        <div className="grid grid-cols-[1fr_1fr_1fr_0.8fr] gap-1">
-          {KEYS.map(({ key, text, label }) => (
+        <div className={`grid gap-1 ${calculator ? "grid-cols-[1fr_1fr_1fr_0.8fr]" : "grid-cols-3"}`}>
+          {KEYS.filter(({ key }) => calculator || !"+-*/".includes(key)).map(({ key, text, label }) => (
             <button
               key={key}
               type="button"

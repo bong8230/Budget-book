@@ -593,6 +593,23 @@ test("댓글로 물어보면 배우자가 지출내역과 카테고리를 채우
   await context.clearCookies();
   await signIn(context, bob, baseURL!);
   await page.goto(`/transactions/${tx!.id}/comments`); // 알림을 누르면 열리는 주소
+  // 답하는 동안 앨리스가 이름을 고쳐도, 밥이 한마디만 보내면 그대로 남는다
+  await expect(page.getByLabel("무엇에 썼나요?")).toHaveValue("E2E모름");
+  await admin().from("transactions").update({ title: "E2E고친이름" }).eq("id", tx!.id);
+  await page.getByLabel("한마디").fill("잠깐만요");
+  await page.getByRole("button", { name: "저장하고 답하기" }).click();
+  await expect(page.getByRole("list", { name: "댓글 목록" })).toContainText("잠깐만요");
+  await expect(page.getByRole("region", { name: "내역" })).toContainText("E2E고친이름");
+
+  await context.clearCookies();
+  await signIn(context, alice, baseURL!);
+  await page.goto(`/transactions/${tx!.id}/comments`);
+  await page.getByLabel("한마디").fill("알려 주세요");
+  await page.getByRole("button", { name: "저장하고 답하기" }).click();
+  await expect(page.getByRole("list", { name: "댓글 목록" })).toContainText("알려 주세요");
+  await context.clearCookies();
+  await signIn(context, bob, baseURL!);
+  await page.goto(`/transactions/${tx!.id}/comments`);
   await page.getByLabel("무엇에 썼나요?").fill("E2E기저귀");
   await page.getByRole("button", { name: "생활", exact: true }).click();
   await page.getByRole("button", { name: "저장하고 답하기" }).click();
@@ -601,7 +618,7 @@ test("댓글로 물어보면 배우자가 지출내역과 카테고리를 채우
   await page.goto(todayUrl);
   const row = page.getByRole("link", { name: /E2E기저귀/ });
   await expect(row).toContainText("생활");
-  await expect(row).toContainText("댓글 2");
+  await expect(row).toContainText("댓글 4");
 
   await context.clearCookies();
   await signIn(context, carol, baseURL!);
@@ -622,8 +639,15 @@ test("숫자판으로 계산하고, 빈 결제수단을 한꺼번에 채운다",
     expect(error).toBeNull();
 
     await page.goto("/transactions/new");
+    // 계산 기호는 계산기를 켰을 때만 보이고, 끄면 계산한 금액이 남는다
+    await expect(page.getByRole("button", { name: "더하기", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "계산기" }).click();
     for (const key of ["1", "2", "00", "더하기", "3", "00", "곱하기", "2"]) await page.getByRole("button", { name: key, exact: true }).click();
     await expect(page.getByLabel("계산식")).toContainText("1,200 + 300 × 2 =");
+    await expect(page.locator("output")).toHaveText("1,800원");
+    await page.getByRole("button", { name: "계산기" }).click();
+    await expect(page.getByRole("button", { name: "더하기", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("계산식")).toHaveCount(0);
     await expect(page.locator("output")).toHaveText("1,800원");
     await page.getByLabel("지출내역").fill("계산한 것");
     await page.getByRole("button", { name: "저장" }).click();

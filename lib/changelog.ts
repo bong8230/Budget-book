@@ -12,6 +12,15 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.10.1",
+    date: "2026-12-20",
+    changes: [
+      "계산 기호는 금액 왼쪽의 계산기 버튼을 눌렀을 때만 표시",
+      "결제 취소: 취소한 날보다 나중에 한 결제는 원래 결제로 추천하지 않음",
+      "댓글 답하기: 그사이 상대방이 고친 내용을 덮어쓰지 않음",
+    ],
+  },
+  {
     version: "1.10.0",
     date: "2026-12-20",
     changes: [
