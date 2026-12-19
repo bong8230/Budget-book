@@ -44,7 +44,7 @@ import { trashTransaction } from "@/lib/db/trash";
 import type { PaymentMethod, RecurringItem, TransactionType } from "@/lib/db/types";
 import { dueDates } from "@/lib/recurring";
 import { parseVoice } from "@/lib/voice/parse";
-import { guessCategory } from "@/lib/voice/category";
+import { resolveVoiceEntry } from "@/lib/voice/category";
 import type { FormState } from "@/components/transaction-form";
 
 const TYPES: TransactionType[] = ["income", "expense", "transfer"];
@@ -661,7 +661,8 @@ export type VoiceState = { ok: boolean; message: string; id?: string } | undefin
 export async function recordVoiceAction(_prev: VoiceState, formData: FormData): Promise<VoiceState> {
   const text = str(formData, "text", 200);
   if (!text) return { ok: false, message: "추가할 내용을 말하거나 입력해주세요." };
-  const parsed = parseVoice(text, todayIso());
+  const today = todayIso();
+  const parsed = parseVoice(text, today);
   if (!parsed) return { ok: false, message: "금액을 알아듣지 못했어요. 예: 마트에서 3천원 결제했어" };
   const ctx = await getAppContext();
   const [{ data: categories }, { data: rules }, { data: methods }, history] = await Promise.all([
@@ -672,7 +673,7 @@ export async function recordVoiceAction(_prev: VoiceState, formData: FormData): 
   ]);
   // 분류에 필요한 정보를 못 읽었으면 엉뚱한 분류로 저장하지 않는다
   if (!categories || !rules || !methods || history === null) return { ok: false, message: "잠시 연결이 불안정해요. 다시 시도해주세요." };
-  const guess = guessCategory(text, parsed.merchant, parsed.type, categories ?? [], rules ?? [], methods ?? [], history);
+  const guess = resolveVoiceEntry(text, today, parsed, categories, rules, methods, history);
   const { data, error } = await addTransaction(ctx.db, {
     ledger_id: ctx.ledger.id,
     type: parsed.type,
@@ -681,16 +682,17 @@ export async function recordVoiceAction(_prev: VoiceState, formData: FormData): 
     occurred_time: parsed.occurredOn === todayIso() ? nowTime() : null,
     category_id: guess.categoryId,
     payment_method_id: guess.paymentMethodId,
-    merchant: parsed.merchant,
-    memo: parsed.memo,
+    merchant: guess.merchant,
+    title: guess.title,
+    memo: "",
     created_by: ctx.user.id,
   });
   if (error || !data) return { ok: false, message: "저장하지 못했어요. 다시 시도해주세요." };
-  notifyAdded(ctx, { type: parsed.type, amount: parsed.amount, occurredOn: parsed.occurredOn, memo: parsed.memo });
+  notifyAdded(ctx, { type: parsed.type, amount: parsed.amount, occurredOn: parsed.occurredOn, memo: guess.title });
   refreshAll();
   const category = (categories ?? []).find((c) => c.id === guess.categoryId)?.name ?? "미분류";
   const day = parsed.occurredOn === todayIso() ? "" : ` (${Number(parsed.occurredOn.slice(5, 7))}/${Number(parsed.occurredOn.slice(8))})`;
-  return { ok: true, id: (data as { id: string }).id, message: `${parsed.memo} ${formatSigned(parsed.amount, parsed.type)} · ${category}${day} 추가했어요.` };
+  return { ok: true, id: (data as { id: string }).id, message: `${guess.title} ${formatSigned(parsed.amount, parsed.type)} · ${category}${day} 추가했어요.` };
 }
 
 /* ───────── 분류 규칙 제안 ───────── */

@@ -106,11 +106,12 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
     });
   }
 
-  // -mb-12: 본문 아래 여백(pb-28)에서 하단 메뉴 높이만 남긴다. 9.5rem 은 위쪽 제목과 하단 메뉴 자리
+  // 아래 여백: 본문 여백(pb-28)에서 하단 메뉴와 안전 영역(아이폰 홈 막대) 높이만 남긴다.
+  // 안전 영역을 빼면 끝까지 내려도 숫자판이 마지막 칸을 덮는다. 9.5rem 은 위쪽 제목과 하단 메뉴 자리
   return (
     <form
       action={formAction}
-      className="-mb-12 flex min-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col gap-2"
+      className="mb-[calc(env(safe-area-inset-bottom)-3rem)] flex min-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col gap-2"
     >
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <input type="hidden" name="type" value={type} />

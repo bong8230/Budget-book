@@ -12,8 +12,11 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 vi.mock('@/lib/db/queries', () => ({
   merchantCategoryHistory: async () => new Map(),
-  listCategories: async () => ({ data: [] }), listRules: async () => ({ data: [] }),
-  listPaymentMethods: async () => ({ data: [] }),
+  listCategories: async () => ({ data: [] }),
+  listRules: async () => ({ data: [{ id: 'rule', keyword: '약국', created_at: '', payment_method_id: 'default' }] }),
+  listPaymentMethods: async () => ({ data: ['지역화폐', '신한 신용카드', '삼성 신용카드', '현금'].map(name => ({
+    id: name, name, kind: name.includes('카드') ? 'card' : 'cash', keywords: [], archived_at: null,
+  })) }),
   listMembers: async () => ({ data: [{ user_id: 'owner' }, { user_id: 'partner' }] }),
   addTransaction: mocks.save,
 }));
@@ -42,6 +45,15 @@ it('requires an active device and enforces its rate limit', async () => {
   expect(limited.status).toBe(429);
   expect(limited.headers.get('retry-after')).toBe('60');
   expect(mocks.save).not.toHaveBeenCalled();
+});
+it.each([
+  ['지역화폐로', '지역화폐'], ['지역 화폐로', '지역화폐'], ['신한카드로', '신한 신용카드'],
+  ['현금 또는 지역화폐로', null], ['신용카드로', null], ['', 'default'],
+])('saves the spoken method and a clean title for %s', async (phrase, payment) => {
+  expect((await POST(request(`행복 약국 5000원 ${phrase} 결제`))).status).toBe(200);
+  expect(mocks.save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    title: '행복 약국', payment_method_id: payment,
+  }));
 });
 it('rejects ambiguous input and oversized streams without writing', async () => {
   expect((await POST(request('3000원 4000원'))).status).toBe(422);

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { releases } from "@/lib/changelog";
 import { notifyUsers, type PushPayload } from "@/lib/push/notify";
 import { authorizedCron } from "@/lib/recurring/cron-auth";
 
@@ -26,6 +27,6 @@ export async function POST(request: Request) {
   if (error || !data) return NextResponse.json({ error: "Unable to load recipients" }, { status: 500 });
 
   const recipients = data.filter((m) => status === "success" || m.role === "owner").map((m) => m.user_id as string);
-  const result = await notifyUsers(ledgerId, recipients, MESSAGES[status]);
+  const result = await notifyUsers(ledgerId, recipients, status === "success" ? { ...MESSAGES.success, ...releases[0]?.notice } : MESSAGES.failure);
   return NextResponse.json(result, { status: result.failed ? 502 : 200, headers: { "Cache-Control": "no-store" } });
 }

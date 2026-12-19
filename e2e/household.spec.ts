@@ -114,6 +114,44 @@ test("입력 화면에서 저장 버튼이 스크롤 없이 보인다", async ({
   }
 });
 
+test("아이폰에서 끝까지 내리면 숫자판이 결제수단을 덮지 않는다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("safearea");
+  try {
+    await signIn(context, user, baseURL!);
+    await page.goto("/onboarding");
+    await page.getByRole("textbox").first().fill("안전 영역");
+    await page.getByRole("button", { name: "만들기" }).click();
+    await page.waitForURL((url) => !url.pathname.includes("onboarding"));
+    const { data: member } = await admin().from("ledger_members").select("ledger_id").eq("user_id", user.id).single();
+    const ledger_id = member!.ledger_id;
+    await admin().from("payment_methods").insert({ ledger_id, name: "지역화폐", kind: "cash" });
+    // 카테고리가 많아 화면이 넘치는 경우
+    await admin().from("categories").insert(["반려동물 용품", "경조사와 선물", "자동차 유지비", "아이 학원비"].map((name) => ({ ledger_id, name, type: "expense" })));
+    const t = today();
+    const { data: tx } = await admin()
+      .from("transactions")
+      .insert({ ledger_id, created_by: user.id, type: "expense", amount: 45200, title: "가스비", memo: "", occurred_on: `${t.y}-${String(t.m).padStart(2, "0")}-${String(t.d).padStart(2, "0")}` })
+      .select("id")
+      .single();
+
+    // 아이폰 16 프로 홈 화면 앱: 위 62px, 아래 34px 안전 영역
+    await page.setViewportSize({ width: 402, height: 874 });
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } });
+    for (const path of [`/transactions/${tx!.id}`, "/transactions/new"]) {
+      await page.goto(path);
+      const method = page.getByLabel("결제수단");
+      await expect(method).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const box = (await method.boundingBox())!;
+      const pad = (await page.getByRole("button", { name: "1", exact: true }).boundingBox())!;
+      expect(box.y + box.height, path).toBeLessThanOrEqual(pad.y);
+    }
+  } finally {
+    await deleteTestUser(user);
+  }
+});
+
 test("고른 테마와 디자인이 다시 열어도 유지된다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings");

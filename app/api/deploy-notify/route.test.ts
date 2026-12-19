@@ -8,6 +8,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ from: () => ({ select: () => ({ eq: eq.mockImplementation(async () => members) }) }) }),
 }));
 
+import { releases } from "@/lib/changelog";
 import { POST } from "./route";
 
 function call(body: unknown, secret = "s3cret") {
@@ -28,6 +29,20 @@ describe("POST /api/deploy-notify", () => {
     expect((await call({ status: "success" })).status).toBe(200);
     expect(eq).toHaveBeenCalledWith("ledger_id", "ledger-1");
     expect(notifyUsers).toHaveBeenCalledWith("ledger-1", ["me", "spouse"], expect.objectContaining({ url: "/" }));
+  });
+
+  it("최신 버전에 알림 문구가 있으면 그것을, 없으면 기본 문구를 보낸다", async () => {
+    const before = releases[0].notice;
+    try {
+      releases[0].notice = { title: "새 기능", body: "테스트해 주세요" };
+      await call({ status: "success" });
+      expect(notifyUsers).toHaveBeenLastCalledWith("ledger-1", ["me", "spouse"], { title: "새 기능", body: "테스트해 주세요", url: "/" });
+      releases[0].notice = undefined;
+      await call({ status: "success" });
+      expect(notifyUsers).toHaveBeenLastCalledWith("ledger-1", ["me", "spouse"], expect.objectContaining({ title: "새 버전이 배포됐어요" }));
+    } finally {
+      releases[0].notice = before;
+    }
   });
 
   it("실패는 만든 사람에게만 보낸다", async () => {

@@ -1,10 +1,28 @@
-export type Release = { version: string; date: string; changes: string[] };
+export type Release = {
+  version: string;
+  date: string;
+  changes: string[];
+  /** 배포 완료 알림에 기본 문구 대신 쓸 내용. 이 버전이 맨 위일 때만 쓴다 */
+  notice?: { title: string; body: string };
+};
 
 /**
  * 설정 → 버전에 보이는 변경 기록. 최근 것이 맨 위다.
  * 사용자가 알아챌 변경을 배포할 때마다 맨 위에 추가한다. 맨 위 버전이 앱 버전이 된다.
  */
 export const releases: Release[] = [
+  {
+    version: "1.7.2",
+    date: "2026-12-19",
+    changes: [
+      "마이크로 \"약국 5천원 지역화폐로 결제\"처럼 말하면 결제수단을 자동으로 선택",
+      "아이폰에서 내역 입력·수정 화면의 결제수단 칸이 숫자판에 가려지던 문제 수정",
+    ],
+    notice: {
+      title: "이제 결제수단도 음성으로 입력돼요",
+      body: "앱을 닫았다가 다시 열고, 마이크로 \"약국 5천원 지역화폐로 결제\"라고 말해서 테스트해 주세요.",
+    },
+  },
   {
     version: "1.7.1",
     date: "2026-12-19",
