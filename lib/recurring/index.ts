@@ -35,7 +35,7 @@ export function recurringStatus(items: RecurringItem[], transactions: Transactio
     const nextWeek = new Date(`${dueDate}T00:00:00Z`); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
     const match = transactions.find(tx => tx.recurring_item_id === item.id && tx.occurred_on === dueDate) ?? transactions.find(tx => {
       const inPeriod = item.frequency === 'weekly' ? tx.occurred_on >= dueDate && tx.occurred_on < nextWeek.toISOString().slice(0, 10) : tx.occurred_on >= from && tx.occurred_on <= to;
-      return !tx.recurring_item_id && inPeriod && tx.type === item.type && keyword.length > 0 && normalized(`${tx.memo} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(tx.amount - item.amount) <= item.amount * 0.1;
+      return !tx.recurring_item_id && inPeriod && tx.type === item.type && keyword.length > 0 && normalized(`${[tx.title, tx.memo].filter(Boolean).join(' · ')} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(tx.amount - item.amount) <= item.amount * 0.1;
     });
     return { item, dueDate, matchedTransactionId: match?.id ?? null };
   }));

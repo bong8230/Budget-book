@@ -1,3 +1,4 @@
+import { entryParts } from "@/lib/report/memo-parts";
 import { PageHeader } from "@/components/page-header";
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
@@ -118,7 +119,7 @@ function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categ
         <div className="mt-3 rounded-xl border border-warn/50 p-3 text-sm">
           <p className="font-semibold">이미 입력한 내역과 같아 보여요</p>
           <p className="tabular mt-0.5 text-xs text-muted">
-            {dayLabel(dup.occurred_on)} · {dup.memo || "메모 없음"} · {formatWon(Number(dup.amount))}
+            {dayLabel(dup.occurred_on)} · {entryParts(dup).title || "이름 없음"} · {formatWon(Number(dup.amount))}
           </p>
           <form action={mergeImportAction} className="mt-2">
             <input type="hidden" name="importId" value={item.id} />

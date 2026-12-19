@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeMerchant } from "./dictionary";
-import { memoHistory, suggestForMemo } from "./memo";
+import { memoHistory, suggestForMemo, titleHistory, usualMemo } from "./memo";
 
 const categories = (["식비", "카페·간식", "생활", "교통", "주거·통신", "의료", "경조사", "쇼핑"] as const).map((name) => ({ id: name, name, type: "expense" as const }));
 const suggest = (memo: string, history = {}) => suggestForMemo(memo, "expense", categories, history)?.name ?? null;
@@ -35,5 +35,23 @@ describe("메모로 카테고리 추천", () => {
 
   it("물건 이름은 가게 이름을 합치는 데 쓰지 않는다", () => {
     expect(normalizeMerchant("갈비천국강남점")).not.toBe("갈비");
+  });
+});
+
+describe("지출내역별로 늘 적던 메모", () => {
+  it("최근 3번이 같을 때만 채우고, 자주 쓴 이름부터 추천한다", () => {
+    const row = (title: string, memo: string) => ({ title, memo, category_id: null });
+    const { titles, memos } = titleHistory([
+      row("가스비", "코원"), row("편의점", "GS25"), row("가스비", "코원"), row("편의점", "CU"), row("가스비", "코원"), row("가스비", "옛 회사"), row("쿠팡", "생활비 · 신용카드"), row("", ""),
+    ]);
+    expect(titles).toEqual(["가스비", "편의점", "쿠팡"]);
+    expect(usualMemo("가스 비", memos)).toBe("코원");
+    expect(usualMemo("편의점", memos)).toBe("");
+    expect(usualMemo("쿠팡", memos)).toBe("");
+    expect(usualMemo("constructor", memos)).toBe("");
+  });
+
+  it("상호명으로도 카테고리를 찾는다", () => {
+    expect(memoHistory([{ title: "가스비", memo: "코원", category_id: "주거" }])).toEqual({ 가스비: "주거", 코원: "주거" });
   });
 });

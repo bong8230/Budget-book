@@ -1,7 +1,7 @@
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods, listTransactions } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listTransactions, searchTransactions } from "@/lib/db/queries";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { TransactionTable } from "@/components/transaction-table";
 import { MonthCalendar } from "@/components/month-calendar";
@@ -16,8 +16,9 @@ function seoulToday() {
 
 export const metadata = { title: "내역 · 우리집 가계부" };
 
-export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; day?: string; suggest?: string; cat?: string }> }) {
-  const { month: raw, view, day: rawDay, suggest, cat } = await searchParams;
+export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; day?: string; suggest?: string; cat?: string; q?: string | string[] }> }) {
+  const { month: raw, view, day: rawDay, suggest, cat, q } = await searchParams;
+  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
   const today = seoulToday();
   const calendar = view !== "list"; // 기본은 달력
   const { db, user, ledger, members, startDay } = await getAppContext();
@@ -25,13 +26,26 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const pickedDay = rawDay && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawDay) ? rawDay : null;
   const month = pickedDay ? periodOf(pickedDay, startDay) : isMonthKey(raw) ? raw : periodOf(today, startDay);
 
-  const [{ data: txs }, { data: categories }, { data: methods }] = await Promise.all([
-    listTransactions(db, ledger.id, month, startDay),
+  const [{ data: txs, error }, { data: categories }, { data: methods }] = await Promise.all([
+    query ? searchTransactions(db, ledger.id, query) : listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
   ]);
+  if (error) throw error;
   const transactions = txs ?? [];
   const { income, expense } = sumByType(transactions);
+  const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? []);
+  if (query) {
+    return (
+      <div className="space-y-4">
+        <SearchForm query={query} />
+        <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}</p>
+        {rows.length ? <TransactionTable key={query} items={rows} openAll /> : (
+          <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">검색 결과가 없어요</p>
+        )}
+      </div>
+    );
+  }
 
   const byCategory = new Map<string, number>();
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
@@ -40,7 +54,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     const key = (t.category_id && names.get(t.category_id)) || "미분류";
     byCategory.set(key, (byCategory.get(key) ?? 0) + Number(t.amount));
   }
-  const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? []);
   const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
 
   // 달력에서 날짜를 누르면 그날만 펼쳐진 한 달 목록이 열린다. 뒤로 가면 달력으로 돌아간다
@@ -50,6 +63,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
           <span className="tabular text-sm font-semibold">{formatWon(expense)}</span>
         </PageHeader>
+        <div className="mb-4"><SearchForm /></div>
         {suggest && cat && names.has(cat) && (
           <div className="mb-4">
             <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
@@ -62,6 +76,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-4">
+      <SearchForm />
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <MonthSwitcher month={month} startDay={startDay} basePath="/transactions" query={calendar ? undefined : "view=list"} />
@@ -111,6 +126,17 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <TransactionTable items={rows} openDay={rows[0]?.occurredOn ?? null} />
       )}
     </div>
+  );
+}
+
+function SearchForm({ query = "" }: { query?: string }) {
+  return (
+    <form key={query} action="/transactions" method="get" role="search" className="flex items-center gap-2">
+      <input type="search" name="q" aria-label="내역 검색" placeholder="내역 검색" defaultValue={query}
+        className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2" />
+      <button type="submit" className="rounded-xl bg-accent px-3 py-2 font-semibold text-accent-ink">검색</button>
+      {query && <Link href="/transactions" className="p-2 text-sm text-muted">지우기</Link>}
+    </form>
   );
 }
 

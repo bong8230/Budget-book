@@ -1,7 +1,7 @@
 import type { Category, PaymentMethod, Transaction } from "@/lib/db/types";
 import type { TransactionRow } from "@/components/transaction-list";
 import type { CategoryOption, PaymentOption } from "@/components/transaction-form";
-import { memoParts } from "@/lib/report/memo-parts";
+import { entryParts } from "@/lib/report/memo-parts";
 import { memberName, type Member } from "./context";
 
 export function toRows(
@@ -13,17 +13,22 @@ export function toRows(
 ): TransactionRow[] {
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const methods = new Map(paymentMethods.map((p) => [p.id, p.name]));
-  return transactions.map((t) => ({
+  return transactions.map((t) => {
+    const entry = entryParts(t);
+    return {
     id: t.id,
     type: t.type,
     amount: Number(t.amount),
     occurredOn: t.occurred_on,
-    time: t.occurred_time?.slice(0, 5) ?? memoParts(t.memo || t.merchant || "").time,
-    memo: t.memo || t.merchant || "",
+    time: t.occurred_time?.slice(0, 5) ?? entry.time,
+    title: entry.title,
+    note: entry.note,
+    payment: entry.payment,
     categoryName: t.category_id ? (names.get(t.category_id) ?? null) : null,
     authorName: memberName(members, t.created_by, meId),
     paymentMethodName: t.payment_method_id ? (methods.get(t.payment_method_id) ?? null) : null,
-  }));
+    };
+  });
 }
 
 export function toOptions(categories: Category[]): CategoryOption[] {

@@ -8,7 +8,12 @@ export type TransactionRow = {
   occurredOn: string;
   /** "HH:mm". 모르면 null */
   time: string | null;
-  memo: string;
+  /** 지출내역. 없으면 메모나 가게 이름 */
+  title: string;
+  /** 목록에 같이 보여 줄 메모 */
+  note: string | null;
+  /** 가져온 메모에 적힌 결제수단 */
+  payment: string | null;
   categoryName: string | null;
   authorName: string;
   paymentMethodName?: string | null;
@@ -43,7 +48,10 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
               </span>
               <span className={`flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 ${!newDay ? "border-t border-line" : ""}`}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px]">{r.memo || r.categoryName || "내역"}</span>
+                  <span className="block truncate text-[15px]">
+                    {r.title || r.categoryName || "내역"}
+                    {r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}
+                  </span>
                   <span className="block truncate text-xs text-muted">
                     {category}
                     {r.paymentMethodName ? ` · ${r.paymentMethodName}` : ""} · {r.authorName}

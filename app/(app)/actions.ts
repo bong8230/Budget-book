@@ -91,6 +91,8 @@ function readTransaction(formData: FormData) {
   const categoryId = optionalId(formData, "categoryId");
   const paymentMethodId = optionalId(formData, "paymentMethodId");
   const memo = str(formData, "memo");
+  // null 이면 DB가 메모에서 나눈다 (AI로 추가한 내역). " · "는 예전 메모의 구분 기호라 이름에는 쓰지 않는다
+  const title = formData.has("title") ? str(formData, "title").replaceAll(" · ", " ") : null;
   const occurredTime = str(formData, "occurredTime", 8).slice(0, 5) || null;
 
   if (!TYPES.includes(type)) return { error: "거래 종류를 골라주세요" } as const;
@@ -98,25 +100,28 @@ function readTransaction(formData: FormData) {
   if (!isRealDate(occurredOn)) return { error: "날짜를 확인해주세요" } as const;
   if (occurredTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(occurredTime)) return { error: "시간을 확인해주세요" } as const;
   return {
-    value: { type, amount, occurredOn, occurredTime, categoryId: type === "transfer" ? null : categoryId, paymentMethodId, memo },
+    value: { type, amount, occurredOn, occurredTime, categoryId: type === "transfer" ? null : categoryId, paymentMethodId, title, memo },
   } as const;
 }
 
 type AppContext = Awaited<ReturnType<typeof getAppContext>>;
 
 /** 거래가 새로 생겼을 때 배우자에게 푸시. 응답을 늦추지 않도록 after()로 보낸다 */
-function notifyAdded(ctx: AppContext, t: { type: TransactionType; amount: number; occurredOn: string; memo: string }) {
+function notifyAdded(ctx: AppContext, t: { type: TransactionType; amount: number; occurredOn: string; title?: string | null; memo: string }) {
   const me = ctx.members.find((m) => m.userId === ctx.user.id)?.name ?? "배우자";
   after(() =>
     notifyLedger(ctx.ledger.id, ctx.user.id, {
       title: `${me}님이 내역을 입력했어요`,
-      body: `${formatSigned(t.amount, t.type)}${t.memo ? ` · ${t.memo}` : ""}`,
+      body: `${formatSigned(t.amount, t.type)}${t.title || t.memo ? ` · ${t.title || t.memo}` : ""}`,
       url: dayUrl(t.occurredOn),
     }).catch(() => {}),
   );
 }
 
-type TxValue = { type: TransactionType; amount: number; occurredOn: string; categoryId: string | null; paymentMethodId: string | null; memo: string };
+type TxValue = { type: TransactionType; amount: number; occurredOn: string; categoryId: string | null; paymentMethodId: string | null; title: string | null; memo: string };
+
+/** 이름과 메모를 한 칸만 받는 DB 함수에 넘길 때. DB가 다시 두 칸으로 나눈다 */
+const joinEntry = (v: Pick<TxValue, "title" | "memo">) => [v.title, v.memo].filter(Boolean).join(" · ");
 
 async function createInstallmentPlan(ctx: AppContext, v: TxValue, formData: FormData): Promise<FormState> {
   const months = Number(formData.get("months"));
@@ -131,10 +136,10 @@ async function createInstallmentPlan(ctx: AppContext, v: TxValue, formData: Form
     firstDate: v.occurredOn,
     categoryId: v.categoryId,
     paymentMethodId: v.paymentMethodId,
-    memo: v.memo,
+    memo: joinEntry(v),
   });
   if (error) return { error: "저장하지 못했어요. 다시 시도해주세요" };
-  notifyAdded(ctx, { ...v, memo: `${v.memo ? `${v.memo} · ` : ""}${months}개월 할부` });
+  notifyAdded(ctx, { ...v, title: `${v.title || v.memo ? `${v.title || v.memo} · ` : ""}${months}개월 할부` });
   refreshAll();
   redirect("/recurring?saved=installment");
 }
@@ -148,10 +153,11 @@ async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Pr
   if (endDate !== null && (!isRealDate(endDate) || endDate < v.occurredOn)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
   if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
   const category = v.categoryId ? (await listCategories(ctx.db, ctx.ledger.id)).data?.find((c) => c.id === v.categoryId)?.name : null;
-  const name = (v.memo || category || (v.type === "income" ? "반복 수입" : "반복 지출")).slice(0, 40);
+  const name = (v.title || v.memo || category || (v.type === "income" ? "반복 수입" : "반복 지출")).slice(0, 40);
   const { error } = await addRecurring(ctx.db, {
     ledger_id: ctx.ledger.id,
     name,
+    memo: v.title || v.memo.length > 40 ? v.memo : "",
     keyword: name,
     type: v.type,
     amount: v.amount,
@@ -195,6 +201,7 @@ export async function createTransactionAction(_: FormState, formData: FormData):
     occurred_time: v.occurredTime,
     category_id: v.categoryId,
     payment_method_id: v.paymentMethodId,
+    title: v.title,
     memo: v.memo,
     created_by: ctx.user.id,
   });
@@ -217,9 +224,9 @@ export async function updateTransactionAction(_: FormState, formData: FormData):
   const v = parsed.value;
   const { data: before } = await db
     .from("transactions")
-    .select("category_id,merchant,memo")
+    .select("category_id,merchant")
     .eq("id", id)
-    .maybeSingle<{ category_id: string | null; merchant: string | null; memo: string | null }>();
+    .maybeSingle<{ category_id: string | null; merchant: string | null }>();
   const { error } = await updateTransaction(db, id, {
     type: v.type,
     amount: v.amount,
@@ -227,11 +234,12 @@ export async function updateTransactionAction(_: FormState, formData: FormData):
     occurred_time: v.occurredTime,
     category_id: v.categoryId,
     payment_method_id: v.paymentMethodId,
+    title: v.title ?? undefined,
     memo: v.memo,
   });
   if (error) return { error: "수정하지 못했어요. 다시 시도해주세요" };
   refreshAll();
-  const suggest = before ? await ruleSuggestQuery(ctx, ruleKeyword(before.merchant, v.memo), v.categoryId, before.category_id) : "";
+  const suggest = before ? await ruleSuggestQuery(ctx, ruleKeyword(before.merchant, v.memo, v.title), v.categoryId, before.category_id) : "";
   redirect(`${dayUrl(v.occurredOn)}${suggest ? `&${suggest}` : ""}`, RedirectType.replace);
 }
 
@@ -308,11 +316,11 @@ export async function confirmAiDraftAction(draft: {
 
 /* ───────── 확인 대기함 ───────── */
 
-/** 등록 함수가 시간을 받지 않아 만들어진 내역에 따로 넣는다. 실패해도 내역은 이미 등록된 뒤라 멈추지 않는다 */
-async function saveImportTime(ctx: AppContext, transactionId: unknown, time: string | null) {
-  if (!time || typeof transactionId !== "string") return;
-  const { error } = await updateTransaction(ctx.db, transactionId, { occurred_time: time });
-  if (error) console.error("import time not saved", error.message);
+/** 등록 함수가 시간을 받지 않고 이름과 메모도 한 칸으로 받아, 만들어진 내역에 따로 넣는다. 실패해도 내역은 이미 등록된 뒤라 멈추지 않는다 */
+async function saveImportDetails(ctx: AppContext, transactionId: unknown, details: { occurred_time: string | null; title?: string; memo?: string }) {
+  if (typeof transactionId !== "string") return;
+  const { error } = await updateTransaction(ctx.db, transactionId, details);
+  if (error) console.error("import details not saved", error.message);
 }
 
 /** 확인 대기 내역을 (수정한 값으로) 등록 */
@@ -335,13 +343,13 @@ export async function acceptImportAction(_: FormState, formData: FormData): Prom
     categoryId: v.categoryId ?? undefined,
     paymentMethodId: v.paymentMethodId ?? undefined,
     merchant: str(formData, "merchant") || undefined,
-    memo: v.memo,
+    memo: joinEntry(v),
   });
   if (error) return { error: "등록하지 못했어요. 이미 처리된 내역일 수 있어요" };
-  await saveImportTime(ctx, created, v.occurredTime);
+  await saveImportDetails(ctx, created, { occurred_time: v.occurredTime, title: v.title ?? undefined, memo: v.memo });
   notifyAdded(ctx, v);
   refreshAll();
-  const suggest = await ruleSuggestQuery(ctx, ruleKeyword(str(formData, "merchant") || before?.merchant, v.memo), v.categoryId, before?.category_id ?? null);
+  const suggest = await ruleSuggestQuery(ctx, ruleKeyword(str(formData, "merchant") || before?.merchant, v.memo, v.title), v.categoryId, before?.category_id ?? null);
   redirect(suggest ? `/inbox?${suggest}` : "/inbox");
 }
 
@@ -358,7 +366,8 @@ export async function quickAcceptImportAction(formData: FormData) {
   if (!item || !item.type || item.amount == null || !item.occurred_on) redirect("/inbox?error=accept");
   const { data: created, error } = await acceptImport(ctx.db, importId);
   if (error) redirect("/inbox?error=accept");
-  await saveImportTime(ctx, created, notificationTime(item.raw_text));
+  const time = notificationTime(item.raw_text);
+  if (time) await saveImportDetails(ctx, created, { occurred_time: time });
   notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: item.merchant ?? "" });
   refreshAll();
   redirect("/inbox");
@@ -593,6 +602,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   }
   const values = {
     name,
+    memo: str(formData, "memo"),
     keyword,
     type,
     amount,
@@ -685,11 +695,11 @@ export async function recordVoiceAction(_prev: VoiceState, formData: FormData): 
 
 /* ───────── 분류 규칙 제안 ───────── */
 
-/** 규칙 키워드로 쓸 이름: 가게 이름, 없으면 숫자 없는 짧은 메모 */
-function ruleKeyword(merchant: string | null | undefined, memo: string | null | undefined): string | null {
+/** 규칙 키워드로 쓸 이름: 가게 이름, 없으면 숫자 없는 짧은 메모나 지출내역 */
+function ruleKeyword(merchant: string | null | undefined, memo: string | null | undefined, title: string | null): string | null {
   const m = (merchant ?? "").trim();
   if (m.length >= 2 && m.length <= 40) return m;
-  const t = (memo ?? "").trim();
+  const t = (memo || title || "").trim();
   if (t.length >= 2 && t.length <= 20 && !/\d/.test(t)) return t;
   return null;
 }

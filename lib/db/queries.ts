@@ -57,9 +57,9 @@ export async function listJoinRequests(db: SupabaseClient, ledgerId: string): Pr
   if (error) throw error;
   return (data ?? []).map(row => ({ id: row.id, ledgerId: row.ledger_id, userId: row.user_id, displayName: row.display_name, status: row.status, createdAt: row.created_at, decidedAt: row.decided_at, decidedBy: row.decided_by }));
 }
-/** 최근에 분류한 메모 (메모로 카테고리를 추천할 때 쓴다) */
-export async function listCategorizedMemos(db: SupabaseClient, ledgerId: string) {
-  return db.from('transactions').select('memo,category_id').eq('ledger_id', ledgerId).not('category_id', 'is', null).neq('memo', '')
+/** 최근 내역 (지출내역과 메모로 카테고리를 추천할 때 쓴다) */
+export async function listRecentEntries(db: SupabaseClient, ledgerId: string) {
+  return db.from('transactions').select('title,memo,merchant,category_id').eq('ledger_id', ledgerId)
     .order('occurred_on', { ascending: false }).order('id', { ascending: false }).limit(1000);
 }
 export async function listMembers(db: SupabaseClient, ledgerId: string) { return db.from('ledger_members').select('*').eq('ledger_id', ledgerId); }
@@ -70,8 +70,8 @@ export async function listTransactions(db: SupabaseClient, ledgerId: string, mon
   const { from, end } = periodRange(month, startDay);
   return listTransactionsBetween(db, ledgerId, from, end);
 }
-export async function addTransaction(db: SupabaseClient, input: { ledger_id: string; type: TransactionType; amount: number; occurred_on: string; occurred_time?: string | null; category_id?: string | null; payment_method_id?: string | null; merchant?: string | null; memo?: string; source?: Transaction['source']; created_by: string }) { return db.from('transactions').insert(input).select().single(); }
-export async function updateTransaction(db: SupabaseClient, id: string, changes: Partial<Pick<Parameters<typeof addTransaction>[1], 'type' | 'amount' | 'occurred_on' | 'occurred_time' | 'category_id' | 'payment_method_id' | 'merchant' | 'memo'>>) { return db.from('transactions').update(changes).eq('id', id).select().single(); }
+export async function addTransaction(db: SupabaseClient, input: { ledger_id: string; type: TransactionType; amount: number; occurred_on: string; occurred_time?: string | null; category_id?: string | null; payment_method_id?: string | null; merchant?: string | null; title?: string | null; memo?: string; source?: Transaction['source']; created_by: string }) { return db.from('transactions').insert(input).select().single(); }
+export async function updateTransaction(db: SupabaseClient, id: string, changes: Partial<Pick<Parameters<typeof addTransaction>[1], 'type' | 'amount' | 'occurred_on' | 'occurred_time' | 'category_id' | 'payment_method_id' | 'merchant' | 'title' | 'memo'>>) { return db.from('transactions').update(changes).eq('id', id).select().single(); }
 export async function listCategories(db: SupabaseClient, ledgerId: string) { return db.from('categories').select('*').eq('ledger_id', ledgerId).order('name'); }
 export async function addCategory(db: SupabaseClient, category: Omit<Category, 'id'>) { return db.from('categories').insert(category).select().single(); }
 export async function renameCategory(db: SupabaseClient, ledgerId: string, id: string, name: string) { return db.from('categories').update({ name: name.trim() }).eq('ledger_id', ledgerId).eq('id', id).select().single(); }
@@ -83,7 +83,7 @@ export async function countCategoryUsage(db: SupabaseClient, ledgerId: string): 
 }
 export async function getBudget(db: SupabaseClient, ledgerId: string, month: string) { return db.from('monthly_budgets').select('*').eq('ledger_id', ledgerId).eq('month', month).maybeSingle(); }
 export async function setBudget(db: SupabaseClient, ledgerId: string, month: string, amount: number) { return db.from('monthly_budgets').upsert({ ledger_id: ledgerId, month, amount }).select().single(); }
-export async function listImports(db: SupabaseClient, ledgerId: string) { return db.from('imports').select('*,duplicate:transactions!imports_duplicate_ledger_fk(id,amount,occurred_on,memo)').eq('ledger_id', ledgerId).eq('status', 'pending').order('created_at', { ascending: false }); }
+export async function listImports(db: SupabaseClient, ledgerId: string) { return db.from('imports').select('*,duplicate:transactions!imports_duplicate_ledger_fk(id,amount,occurred_on,title,memo,merchant)').eq('ledger_id', ledgerId).eq('status', 'pending').order('created_at', { ascending: false }); }
 export async function resolveImport(db: SupabaseClient, id: string, action: 'accept' | 'ignore', values: { type?: TransactionType; amount?: number; date?: string; categoryId?: string; paymentMethodId?: string; merchant?: string; memo?: string } = {}) { return db.rpc('resolve_import', { item_id: id, action, item_type: values.type ?? null, item_amount: values.amount ?? null, item_date: values.date ?? null, item_category: values.categoryId ?? null, item_payment_method: values.paymentMethodId ?? null, item_merchant: values.merchant ?? null, item_memo: values.memo ?? '' }); }
 export const createTransaction = addTransaction;
 export const getMonthlyBudget = getBudget;
@@ -94,7 +94,13 @@ export async function ignoreImport(db: SupabaseClient, id: string) { return reso
 export async function listDeviceTokens(db: SupabaseClient, ledgerId: string) { return db.from('device_tokens').select('id,ledger_id,name,created_at,last_used_at,revoked_at').eq('ledger_id', ledgerId).order('created_at', { ascending: false }); }
 export type PaymentMethodInput = Pick<PaymentMethod, 'ledger_id' | 'name' | 'kind'> & Partial<Pick<PaymentMethod, 'owner_id' | 'keywords'>>;
 export type RuleInput = Pick<Rule, 'ledger_id' | 'keyword'> & { created_by: string } & Partial<Pick<Rule, 'category_id' | 'set_type' | 'payment_method_id' | 'auto_accept'>>;
-export type RecurringInput = Pick<RecurringItem, 'ledger_id' | 'name' | 'type' | 'amount' | 'day_of_month' | 'keyword'> & Partial<Pick<RecurringItem, 'category_id' | 'payment_method_id' | 'active' | 'frequency' | 'start_date' | 'end_date' | 'max_count' | 'auto_create'>>;
+export type RecurringInput = Pick<RecurringItem, 'ledger_id' | 'name' | 'type' | 'amount' | 'day_of_month' | 'keyword'> & Partial<Pick<RecurringItem, 'category_id' | 'payment_method_id' | 'active' | 'frequency' | 'start_date' | 'end_date' | 'max_count' | 'auto_create' | 'memo'>>;
+/** 이 가게를 최근에 어떤 지출내역으로 적었는지. 살 때마다 다르면 null */
+export async function learnedTitle(db: SupabaseClient, ledgerId: string, shop: string | null) {
+  if (!shop) return null;
+  const { data } = await db.rpc('learned_title', { target_ledger: ledgerId, shop });
+  return (data as string | null) ?? null;
+}
 export async function listPaymentMethods(db: SupabaseClient, ledgerId: string) { return db.from('payment_methods').select('*').eq('ledger_id', ledgerId).is('archived_at', null).order('created_at'); }
 export async function addPaymentMethod(db: SupabaseClient, input: PaymentMethodInput) { return db.from('payment_methods').insert(input).select().single(); }
 export async function updatePaymentMethod(db: SupabaseClient, id: string, changes: Partial<Omit<PaymentMethodInput, 'ledger_id'>>) { return db.from('payment_methods').update(changes).eq('id', id).select().single(); }
@@ -177,4 +183,9 @@ export async function getAiUsageSummary(db: SupabaseClient, ledgerId: string, mo
   if (error) throw error;
   const row = data as { spent_krw: number; reserved_krw: number } | null;
   return { spentKrw: Number(row?.spent_krw ?? 0), reservedKrw: Number(row?.reserved_krw ?? 0) };
+}
+
+export async function searchTransactions(db: SupabaseClient, ledgerId: string, query: string) {
+  const { data, error } = await db.rpc('search_transactions', { target_ledger: ledgerId, query, max_rows: 300 });
+  return { data: data as Transaction[] | null, error };
 }

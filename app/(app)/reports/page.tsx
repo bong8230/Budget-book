@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listTransactionsRange } from "@/lib/db/queries";
 import { nthDay, periodProgress } from "@/lib/period";
 import { categoryChange, monthlyTotals } from "@/lib/report";
-import { memoParts } from "@/lib/report/memo-parts";
+import { entryParts } from "@/lib/report/memo-parts";
 import type { Transaction } from "@/lib/db/types";
 import { MonthlyBars } from "@/components/report-charts";
 import { SpendingBreakdown } from "@/components/spending-breakdown";
@@ -44,7 +44,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   // 결제수단별은 카테고리 자리에 결제수단 이름을 넣어 같은 계산을 쓴다
   const byPayment = (list: typeof rows) =>
-    list.map((t) => ({ ...t, category_id: (t.payment_method_id && methodNames.get(t.payment_method_id)) || memoParts(t.memo || "").payment || null }));
+    list.map((t) => ({ ...t, category_id: (t.payment_method_id && methodNames.get(t.payment_method_id)) || entryParts(t).payment || null }));
   const breakdown = (all: typeof rows, compared: typeof rows, label: (key: string | null) => string) => {
     const changes = new Map(categoryChange(compared, month, previous, startDay).map((c) => [c.categoryId, c.change]));
     return categoryChange(all, month, previous, startDay)

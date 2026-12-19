@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { suggestForMemo } from "@/lib/categorize/memo";
+import { suggestForMemo, usualMemo } from "@/lib/categorize/memo";
 import { formatWon, nowTime, todayIso } from "./format";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
@@ -15,6 +15,9 @@ export type TransactionFormValues = {
   occurredTime: string | null;
   categoryId: string | null;
   paymentMethodId: string | null;
+  /** 무엇에 썼는지 (가스비) */
+  title: string;
+  /** 어디에 썼는지, 자세한 내용 (코원에너지서비스) */
   memo: string;
 };
 
@@ -36,8 +39,10 @@ type Props = {
   allowTime?: boolean;
   /** 오늘 내역이면 지금 시간을 미리 넣는다 */
   fillTime?: boolean;
-  /** 메모별로 전에 고른 카테고리 (memoHistory 의 결과) */
+  /** 지출내역·메모별로 전에 고른 카테고리 (memoHistory 의 결과) */
   memoCategories?: Record<string, string>;
+  /** 전에 쓴 지출내역과 같이 적던 메모 (titleHistory 의 결과) */
+  titles?: { titles: string[]; memos: Record<string, string> };
 };
 
 type Plan = "once" | "installment" | "repeat";
@@ -58,15 +63,18 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"] as 
 const FIELD = "h-9 bg-transparent text-right";
 const MAX_AMOUNT = 9_999_999_999;
 
-export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories }: Props) {
+export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories, titles }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState<TransactionFormValues["type"]>(initial?.type ?? "expense");
   const [amount, setAmount] = useState<number>(initial?.amount ?? 0);
   const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
+  // 직접 쓴 메모는 바꾸지 않는다
+  const [memoTouched, setMemoTouched] = useState(Boolean(initial?.memo));
   // 고른 카테고리를 다시 눌러 끄면 추천도 쓰지 않는다
   const [declined, setDeclined] = useState(false);
-  const suggested = categoryId || declined ? null : suggestForMemo(memo, type, categories, memoCategories);
+  const suggested = categoryId || declined ? null : (suggestForMemo(title, type, categories, memoCategories) ?? suggestForMemo(memo, type, categories, memoCategories));
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(initial?.paymentMethodId ?? null);
 
   const [occurredOn, setOccurredOn] = useState(initial?.occurredOn ?? todayIso());
@@ -181,20 +189,28 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         </div>
       )}
 
-      <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-4 text-sm has-[#memo:focus]:border-accent">
-        <Field id="memo" label="메모">
+      <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-4 text-sm has-[#memo:focus]:border-accent has-[#title:focus]:border-accent">
+        <Field id="title" label={type === "income" ? "수입내역" : type === "transfer" ? "이체내역" : "지출내역"}>
           <input
-            id="memo"
-            name="memo"
+            id="title"
+            name="title"
+            list="title-history"
+            autoComplete="off"
             maxLength={200}
-            value={memo}
+            value={title}
             onChange={(e) => {
-              setMemo(e.target.value);
+              setTitle(e.target.value);
               setDeclined(false);
+              if (!memoTouched) setMemo(usualMemo(e.target.value, titles?.memos));
             }}
-            placeholder="어디에 썼나요?"
+            placeholder="예: 가스비"
             className="h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
           />
+          <datalist id="title-history">
+            {titles?.titles.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
           <span role="status" className="shrink-0 empty:hidden">
             {suggested && (
               <button
@@ -207,6 +223,21 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               </button>
             )}
           </span>
+        </Field>
+        <Field id="memo" label="메모">
+          <input
+            id="memo"
+            name="memo"
+            maxLength={200}
+            value={memo}
+            onChange={(e) => {
+              setMemo(e.target.value);
+              setMemoTouched(true);
+              setDeclined(false);
+            }}
+            placeholder="가게 이름, 자세한 내용"
+            className="h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
+          />
         </Field>
         {effectivePlan === "installment" && (
           <Field id="months" label="할부 개월">
@@ -316,14 +347,14 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
             {state.error}
           </p>
         )}
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-1">
           {KEYS.map((k) => (
             <button
               key={k}
               type="button"
               onClick={() => press(k)}
               aria-label={k === "del" ? "지우기" : k}
-              className="tabular h-[clamp(2.5rem,6dvh,3.5rem)] rounded-xl border border-line bg-surface text-xl font-semibold active:bg-surface-2"
+              className="tabular h-[clamp(2.5rem,5dvh,3.5rem)] rounded-xl border border-line bg-surface text-xl font-semibold active:bg-surface-2"
             >
               {k === "del" ? "⌫" : k}
             </button>

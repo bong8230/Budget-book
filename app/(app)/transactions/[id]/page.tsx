@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { getAppContext, memberName } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { memoHistory } from "@/lib/categorize/memo";
-import { splitMemoTime } from "@/lib/report/memo-parts";
-import { listCategories, listCategorizedMemos, listPaymentMethods } from "@/lib/db/queries";
+import { memoHistory, titleHistory } from "@/lib/categorize/memo";
+import { entryParts, splitMemoTime } from "@/lib/report/memo-parts";
+import { listCategories, listRecentEntries, listPaymentMethods } from "@/lib/db/queries";
 import type { Transaction } from "@/lib/db/types";
 import { TransactionForm } from "@/components/transaction-form";
 import { PageHeader } from "@/components/page-header";
@@ -25,11 +25,11 @@ export default async function EditTransactionPage({
     db.from("transactions").select("*").eq("id", id).eq("ledger_id", ledger.id).maybeSingle<Transaction>(),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
-    listCategorizedMemos(db, ledger.id),
+    listRecentEntries(db, ledger.id),
   ]);
   if (!tx) notFound();
   // 가져온 내역은 시간이 메모 안에 있다. 시간 칸에 옮겨 보여 주고, 저장하면 그대로 나뉜다
-  const memo = tx.memo || tx.merchant || "";
+  const { title, memo } = entryParts(tx);
   const split = tx.occurred_time ? { memo, time: tx.occurred_time.slice(0, 5) } : splitMemoTime(memo);
 
   return (
@@ -56,12 +56,15 @@ export default async function EditTransactionPage({
         allowTime
         hidden={{ id: tx.id }}
         memoCategories={memoHistory(memos ?? [])}
+        titles={titleHistory(memos ?? [])}
         initial={{
           type: tx.type,
           amount: Number(tx.amount),
           occurredOn: tx.occurred_on,
           categoryId: tx.category_id,
           paymentMethodId: tx.payment_method_id,
+          // 이름 없이 메모만 있는 내역은 메모 칸에만 보여 준다
+          title: tx.title === "" ? "" : title,
           memo: split.memo,
           occurredTime: split.time,
         }}

@@ -1,3 +1,4 @@
+import { entryParts } from "@/lib/report/memo-parts";
 import Link from "next/link";
 import { getAppContext, memberName } from "@/app/_lib/context";
 import { ConfirmButton } from "@/components/form-bits";
@@ -43,7 +44,7 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
           {entries.map(({ id, data, deleted_at, deleted_by }) => (
             <li key={id} className="px-4 pt-4 pb-1">
               <div className="flex justify-between gap-3">
-                <span className="min-w-0 font-semibold break-all">{data.memo || data.merchant || "내역"}</span>
+                <span className="min-w-0 font-semibold break-all">{entryParts(data).title || "내역"}</span>
                 <span className="tabular shrink-0 font-semibold">{formatSigned(data.amount, data.type)}</span>
               </div>
               <p className="mt-1 text-xs text-muted">

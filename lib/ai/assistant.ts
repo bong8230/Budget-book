@@ -1,3 +1,4 @@
+import { entryParts } from "@/lib/report/memo-parts";
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -166,7 +167,7 @@ async function runQuery(ctx: AssistantContext, input: QueryInput) {
       amount: Number(t.amount),
       category: t.category_id ? (catName.get(t.category_id) ?? null) : null,
       payment_method: t.payment_method_id ? (pmName.get(t.payment_method_id) ?? null) : null,
-      memo: (t.memo || t.merchant || "").slice(0, 60),
+      memo: [entryParts(t).title, entryParts(t).note].filter(Boolean).join(" · ").slice(0, 60),
     })),
     truncated: count > rows.length,
   };

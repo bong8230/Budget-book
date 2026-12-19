@@ -26,7 +26,10 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
     <form action={action} className="space-y-3">
       {item && <input type="hidden" name="id" value={item.id} />}
       <Field label="이름" htmlFor="rc-name">
-        <input id="rc-name" name="name" required maxLength={40} defaultValue={values?.name} placeholder="예: 월세, 넷플릭스" className={inputClass} />
+        <input id="rc-name" name="name" required maxLength={40} defaultValue={values?.name} placeholder="예: 월세, 가스비" className={inputClass} />
+      </Field>
+      <Field label="메모 (선택)" htmlFor="rc-memo">
+        <input id="rc-memo" name="memo" maxLength={200} defaultValue={values?.memo} placeholder="예: 코원에너지서비스" className={inputClass} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="금액" htmlFor="rc-amount">

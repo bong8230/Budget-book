@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { memoParts } from "@/lib/report/memo-parts";
 import { formatWon } from "./format";
 import { ScrollToDay } from "./scroll-to-day";
 import type { TransactionRow } from "./transaction-list";
@@ -7,15 +6,21 @@ import type { TransactionRow } from "./transaction-list";
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** "2026-12-14" → "12.14 (월)" */
-function dateLabel(day: string): string {
-  return `${day.slice(5).replace("-", ".")} (${WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
+function dateLabel(day: string, year: string): string {
+  const date = day.startsWith(year + "-") ? day.slice(5) : day;
+  return `${date.replaceAll("-", ".")} (${WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
 }
 
 /** 한 달 목록: 날짜마다 합계를 보여 주고 openDay 만 펼친다. 나머지는 누르면 펼쳐진다 */
-export function TransactionTable({ items, openDay, scroll = false }: { items: TransactionRow[]; openDay: string | null; scroll?: boolean }) {
-  const days = new Map<string, (TransactionRow & ReturnType<typeof memoParts>)[]>();
+export function TransactionTable({ items, openDay, openAll = false, scroll = false }: { items: TransactionRow[]; openDay?: string | null; openAll?: boolean; scroll?: boolean }) {
+  const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Seoul" }).format(new Date());
+  const days = new Map<string, TransactionRow[]>();
   if (openDay) days.set(openDay, []); // 내역이 없는 날을 골라도 자리를 보여 준다
-  for (const item of items) days.set(item.occurredOn, [...(days.get(item.occurredOn) ?? []), { ...memoParts(item.memo), ...item }]);
+  for (const item of items) {
+    const group = days.get(item.occurredOn);
+    if (group) group.push(item);
+    else days.set(item.occurredOn, [item]);
+  }
   if (days.size === 0) {
     return <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">이 달에는 내역이 없어요</p>;
   }
@@ -32,9 +37,9 @@ export function TransactionTable({ items, openDay, scroll = false }: { items: Tr
           const sorted = rows.toSorted((a, b) => (b.time ?? "").localeCompare(a.time ?? ""));
           return (
             // 키에 openDay 를 넣어 다른 날짜를 고르고 들어오면 펼친 상태를 새로 정한다
-            <details key={`${day}-${day === openDay}`} id={`day-${day}`} open={day === openDay} className="group scroll-mt-16 border-b border-line">
+            <details key={`${day}-${openAll || day === openDay}`} id={`day-${day}`} open={openAll || day === openDay} className="group scroll-mt-16 border-b border-line">
               <summary className="tabular flex min-h-12 list-none items-center justify-between gap-3 pr-2 [&::-webkit-details-marker]:hidden">
-                <span className="rounded-full bg-surface-2 px-3.5 py-1 text-sm group-open:font-semibold">{dateLabel(day)}</span>
+                <span className="rounded-full bg-surface-2 px-3.5 py-1 text-sm group-open:font-semibold">{dateLabel(day, year)}</span>
                 <span className="flex items-center gap-3 text-[15px] group-open:font-semibold">
                   {income > 0 && <span className="text-income">+{formatWon(income)}</span>}
                   {expense > 0 && <span>{formatWon(expense)}</span>}
@@ -53,7 +58,7 @@ export function TransactionTable({ items, openDay, scroll = false }: { items: Tr
                       {/* 칸의 자리는 늘 같다: 시간, 이름(아래에 카테고리와 결제수단), 금액 */}
                       <span className="text-sm text-muted">{r.time}</span>
                       <span className="min-w-0">
-                        <span className="block truncate">{r.name || "내역"}</span>
+                        <span className="block truncate">{r.title || "내역"}{r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}</span>
                         <span className="block truncate text-xs text-muted">
                           {[r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류"), r.paymentMethodName ?? r.payment].filter(Boolean).join(" · ")}
                         </span>

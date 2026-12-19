@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods } from "@/lib/db/queries";
+import { learnedTitle, listCategories, listPaymentMethods } from "@/lib/db/queries";
 import { notificationTime } from "@/lib/import/parse";
 import type { ImportItem } from "@/lib/db/types";
 import { TransactionForm } from "@/components/transaction-form";
@@ -20,6 +20,7 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
     listPaymentMethods(db, ledger.id),
   ]);
   if (!item) notFound();
+  const title = await learnedTitle(db, ledger.id, item.merchant);
 
   return (
     <>
@@ -39,6 +40,8 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
           occurredTime: notificationTime(item.raw_text),
           categoryId: item.category_id,
           paymentMethodId: item.payment_method_id,
+          // 상호명은 메모에 남기고, 전에 이 가게를 적은 이름이 있으면 지출내역에 넣는다
+          title: title ?? item.merchant ?? "",
           memo: item.merchant ?? "",
         }}
       />
