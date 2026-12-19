@@ -6,6 +6,11 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.6.4",
+    date: "2026-12-19",
+    changes: ["삼성 인터넷에서 알림을 차단했거나 저장에 실패한 경우 원인에 맞는 안내 표시"],
+  },
+  {
     version: "1.6.3",
     date: "2026-12-19",
     changes: ["삼성 인터넷이 알림 허용 요청에 답하지 않으면 바로 기기 등록을 시도하고, 안 되면 크롬으로 설치하는 방법 안내"],

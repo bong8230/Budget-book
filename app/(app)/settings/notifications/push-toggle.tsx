@@ -24,7 +24,7 @@ function isSamsung() {
 const SAMSUNG_GUIDE = "삼성 인터넷이 알림 허용 요청에 답하지 않아요. 크롬에서 가계부를 열고 메뉴(⋮) → 홈 화면에 추가로 설치한 앱에서 켜주세요.";
 
 function allowGuide() {
-  if (isSamsung()) return SAMSUNG_GUIDE;
+  if (isSamsung()) return "삼성 인터넷 설정의 사이트 권한에서 이 앱의 알림을 허용해주세요. 그래도 안 되면 크롬에서 가계부를 열고 메뉴(⋮) → 홈 화면에 추가로 설치한 앱에서 켜주세요.";
   if (isIos()) return "아이폰 설정 → 알림 → 가계부에서 ‘알림 허용’을 켜고 돌아오세요.";
   if (/Android/.test(navigator.userAgent)) {
     return "홈 화면의 앱 아이콘을 길게 눌러 앱 정보(ⓘ) → 알림을 켜고 돌아오세요. 그래도 안 되면 크롬 → 설정 → 사이트 설정 → 알림에서 이 앱을 허용해주세요.";
@@ -115,6 +115,8 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
       try {
         await registerPush(ledgerId);
       } catch (failure) {
+        // 구독까지 됐고 서버 저장만 실패했으면 브라우저 문제가 아니다
+        if (failure instanceof PushError && failure.code.startsWith("SAVE")) throw failure;
         throw new PushError(SAMSUNG_GUIDE, `PERM-HANG-${state}-${failure instanceof PushError ? failure.code : "?"}`);
       }
       report(`on:PERM-HANG-${state}-OK`);
