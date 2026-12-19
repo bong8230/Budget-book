@@ -291,9 +291,16 @@ test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ pag
   expect(bad.status()).toBe(401);
   expect((await sendImport(page, "광고) 이번 주 특가 안내")).status).toBe("skipped");
 
+  // 안드로이드 Message487: 본문 형식이 정해져 있고, 시험은 저장하지 않는다
+  const event = { schema_version: 1, event_id: "e2e-event-1", device_id: "d", device_code: "phone", occurred_at: new Date().toISOString(), message_type: "test", source: "life.andre.message487", source_name: "Message487", text: "Message487 connection test", channel_id: "test" };
+  const test487 = await page.request.post("/api/import", { headers: { Authorization: `Bearer ${token}` }, data: event });
+  expect(test487.ok()).toBe(true);
+  expect(await test487.json()).toEqual({ status: "accepted", event_id: "e2e-event-1" });
+
   // 폰 종류별 설정 안내
   await page.getByRole("tab", { name: "안드로이드" }).click();
   await expect(page.getByText("앱 푸시 알림").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Message487" })).toBeVisible();
   await page.getByRole("tab", { name: "아이폰" }).click();
   await expect(page.getByRole("button", { name: /api\/import/ }).first()).toBeVisible();
 });

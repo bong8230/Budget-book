@@ -60,7 +60,8 @@ export function DeviceTokens({ ledgerId, initial }: { ledgerId: string; initial:
           <p className="font-semibold">‘{issued.name}’ 토큰이 만들어졌어요</p>
           <p className="text-xs text-expense">이 화면을 떠나면 토큰을 다시 볼 수 없어요. 지금 폰 설정에 붙여 넣으세요.</p>
           <CopyField label="웹훅 주소" value={webhook} />
-          <CopyField label="헤더 Authorization" value={`Bearer ${issued.token}`} />
+          <CopyField label="토큰 (안드로이드 Message487)" value={issued.token} />
+          <CopyField label="헤더 Authorization (아이폰 단축어, 다른 앱)" value={`Bearer ${issued.token}`} />
           <div className="flex gap-2">
             <button type="button" onClick={sendTest} className="h-10 flex-1 rounded-xl border border-line font-semibold">
               테스트 보내기

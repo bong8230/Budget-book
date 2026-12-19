@@ -105,32 +105,44 @@ export function ImportGuide() {
         ) : (
           <>
             <p className="rounded-xl bg-surface-2 p-3 text-xs leading-relaxed">
-              안드로이드는 카드·은행 <b>앱 푸시 알림</b>과 <b>문자</b>를 모두 가져올 수 있어요. 알림을 웹훅으로 전달하는 앱이 필요해요.
+              안드로이드는 카드·은행 <b>앱 푸시 알림</b>과 <b>문자</b>를 모두 가져올 수 있어요. 알림을 전달하는 무료 앱 <b>Message487</b>을 쓰세요.
             </p>
             <ol className="list-decimal space-y-2 pl-5">
-              <li>위에서 이 폰의 토큰을 만들고 <b>헤더 Authorization</b> 값을 복사해 두세요.</li>
               <li>
-                Play 스토어에서 알림을 <b>웹훅(HTTP)</b>으로 전달하는 앱을 설치하세요. ‘알림 전달 웹훅’, ‘notification forwarder’로 검색하면 나와요.
+                <a href="https://f-droid.org/packages/life.andre.message487/" target="_blank" rel="noreferrer" className="text-accent underline">
+                  Message487
+                </a>
+                을 설치하세요.
               </li>
+              <li>위에서 이 폰의 토큰을 만들고 <b>토큰</b> 값을 복사하세요.</li>
               <li>
-                그 앱에 <b>알림 접근 권한</b>을 주고, 전달할 앱으로 카드·은행 앱(신한, 삼성카드, KB국민 등)과 <b>메시지</b> 앱을 고르세요.
-              </li>
-              <li>
-                전달 방식을 다음처럼 정하세요.
+                Message487 아래 <b>Connection</b>에서 다음을 채우고 <b>Save and send test event</b>를 누르세요.
                 <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted">
-                  <li>방법: POST, 형식: JSON</li>
-                  <li>URL: 웹훅 주소</li>
-                  <li>헤더: Authorization = 복사한 Bearer 값</li>
-                  <li>본문: 아래 형식. %제목%·%본문%·%패키지명% 자리에 그 앱이 주는 변수를 넣으세요 (app은 없어도 돼요)</li>
+                  <li>Webhook URL: 아래 웹훅 주소</li>
+                  <li>Webhook token: 복사한 토큰 (앞에 Bearer를 붙이지 마세요)</li>
+                  <li>Device code: 아무 이름 (예: my-phone)</li>
                 </ul>
               </li>
               <li>
-                휴대폰 설정 → 배터리에서 그 앱을 <b>최적화 제외(제한 없음)</b>로 바꿔야 화면이 꺼져 있어도 전달돼요.
+                아래 <b>Journal</b>에 <b>Accepted by webhook</b>이나 HTTP 성공이 보이면 연결된 거예요. 시험 내용은 가계부에 남지 않아요.
               </li>
-              <li>카드로 결제해 보고 위 기기 목록의 <b>마지막 수신</b> 시각이 바뀌면 성공이에요.</li>
+              <li>
+                <b>Sources</b>에서 <b>Notifications</b>를 켜고 알림 접근을 허용한 뒤, <b>카드·은행 앱만</b> 고르세요. 고른 앱의 알림은 모두 가계부 서버로 전송돼요.
+              </li>
+              <li>
+                카드 알림을 문자로 받으면 <b>Incoming SMS</b>도 켜세요. 이때 문자 앱은 앱 목록에서 고르지 마세요.
+              </li>
+              <li>
+                휴대폰 설정 → 배터리에서 Message487을 <b>제한 없음</b>으로 바꿔야 화면이 꺼져 있어도 전달돼요.
+              </li>
+              <li>카드로 결제해 보고 홈의 종 모양(확인 대기)에 내역이 들어오면 성공이에요.</li>
             </ol>
             <CopyField label="웹훅 주소" value={webhook} />
-            <CopyField label="본문 형식" value={ANDROID_BODY} />
+            <details className="text-xs text-muted">
+              <summary>다른 알림 전달 앱을 쓸 때</summary>
+              <p className="my-2">방법은 POST, 헤더 Authorization에 Bearer로 시작하는 값, 본문은 아래 형식의 JSON으로 정하세요. % 자리에는 그 앱이 주는 변수를 넣으세요.</p>
+              <CopyField label="본문 형식" value={ANDROID_BODY} />
+            </details>
             <p className="text-xs text-muted">
               같은 결제가 문자와 앱 알림으로 두 번 와도 괜찮아요. 금액이 같고 10분 안에 온 알림은 하나로 합쳐요.
             </p>
