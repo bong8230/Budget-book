@@ -12,6 +12,18 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.8.0",
+    date: "2026-12-19",
+    changes: [
+      "홈 오른쪽 위 종이비행기 버튼으로 함께 쓰는 사람에게 메시지를 보내면 휴대폰 알림으로 도착",
+      "주고받은 최근 메시지를 앱에서 다시 보기 (30일 보관)",
+    ],
+    notice: {
+      title: "이제 서로 메시지를 보낼 수 있어요",
+      body: "앱을 닫았다가 다시 열고, 홈 오른쪽 위 종이비행기를 눌러 테스트해 주세요.",
+    },
+  },
+  {
     version: "1.7.2",
     date: "2026-12-19",
     changes: [

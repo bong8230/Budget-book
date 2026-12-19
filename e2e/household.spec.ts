@@ -463,6 +463,32 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   await expect(page.getByText("초대 링크가 만료됐거나 이미 사용됐어요")).toBeVisible();
 });
 
+test("메시지를 보내면 배우자에게 보이고 남에게는 안 보인다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/");
+  await page.getByRole("link", { name: "메시지 보내기" }).click();
+  await page.getByRole("button", { name: "가계부 확인해 주세요" }).click();
+  await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("가계부 확인해 주세요");
+  await page.getByLabel("메시지", { exact: true }).fill("우유 사다 주세요");
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  // 시험 계정은 알림을 켠 기기가 없다. 메시지는 남고 이유를 알려 준다
+  await expect(page.getByRole("status")).toContainText("알림을 받을 수 있는 기기가 없어");
+  await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("listitem").filter({ hasText: "우유 사다 주세요" })).toContainText("나");
+
+  await context.clearCookies();
+  await signIn(context, bob, baseURL!);
+  await page.goto("/message");
+  const received = page.getByRole("listitem").filter({ hasText: "우유 사다 주세요" });
+  await expect(received).toBeVisible();
+  await expect(received).not.toContainText("나");
+
+  await context.clearCookies();
+  await signIn(context, carol, baseURL!);
+  await page.goto("/message");
+  await expect(page.getByText("우유 사다 주세요")).toHaveCount(0);
+});
+
 test("다른 가계부 사람은 데이터에 접근할 수 없다 (RLS)", async () => {
   const db = admin();
   const { data: ledger } = await db.from("ledger_members").select("ledger_id").eq("user_id", alice.id).single();

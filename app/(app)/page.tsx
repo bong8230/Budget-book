@@ -38,20 +38,27 @@ export default async function HomePage() {
           <h1 className="truncate text-lg font-bold">{ledger.name}</h1>
           <p className="text-sm text-muted">{monthLabel(month)}</p>
         </div>
-        <Link
-          href="/inbox"
-          aria-label={pendingCount > 0 ? `확인 대기 ${pendingCount}건` : "확인 대기"}
-          className="relative -mr-2 grid size-11 shrink-0 place-items-center rounded-full active:bg-surface-2"
-        >
-          <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5M10 19.5a2.2 2.2 0 0 0 4 0" />
-          </svg>
-          {pendingCount > 0 && (
-            <span aria-hidden className="tabular absolute top-1 right-0.5 min-w-[1.125rem] rounded-full bg-expense px-1 text-center text-[11px] leading-[1.125rem] font-semibold text-white">
-              {pendingCount > 99 ? "99+" : pendingCount}
-            </span>
-          )}
-        </Link>
+        <div className="-mr-2 flex shrink-0">
+          <Link href="/message" aria-label="메시지 보내기" className="grid size-11 place-items-center rounded-full active:bg-surface-2">
+            <svg aria-hidden width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20.5 3.5 3.5 10l7 3.5 3.5 7zM10.5 13.5l4-4" />
+            </svg>
+          </Link>
+          <Link
+            href="/inbox"
+            aria-label={pendingCount > 0 ? `확인 대기 ${pendingCount}건` : "확인 대기"}
+            className="relative grid size-11 place-items-center rounded-full active:bg-surface-2"
+          >
+            <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5M10 19.5a2.2 2.2 0 0 0 4 0" />
+            </svg>
+            {pendingCount > 0 && (
+              <span aria-hidden className="tabular absolute top-1 right-0.5 min-w-[1.125rem] rounded-full bg-expense px-1 text-center text-[11px] leading-[1.125rem] font-semibold text-white">
+                {pendingCount > 99 ? "99+" : pendingCount}
+              </span>
+            )}
+          </Link>
+        </div>
       </header>
 
       <BudgetGauge limit={budget ? Number(budget.amount) : null} spent={expense} income={income} reserved={reserved} daysLeft={progress.left} elapsed={progress.elapsed / progress.total} />
