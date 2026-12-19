@@ -16,7 +16,15 @@ function isStandalone() {
   return window.matchMedia("(display-mode: standalone)").matches || ("standalone" in navigator && (navigator as { standalone?: boolean }).standalone === true);
 }
 
+function isSamsung() {
+  return /SamsungBrowser/.test(navigator.userAgent);
+}
+
+/** 삼성 인터넷으로 설치한 앱에서 허용 요청에 끝내 답이 없는 일이 있다 (2026-12 실제 폰에서 확인) */
+const SAMSUNG_GUIDE = "삼성 인터넷이 알림 허용 요청에 답하지 않아요. 크롬에서 가계부를 열고 메뉴(⋮) → 홈 화면에 추가로 설치한 앱에서 켜주세요.";
+
 function allowGuide() {
+  if (isSamsung()) return SAMSUNG_GUIDE;
   if (isIos()) return "아이폰 설정 → 알림 → 가계부에서 ‘알림 허용’을 켜고 돌아오세요.";
   if (/Android/.test(navigator.userAgent)) {
     return "홈 화면의 앱 아이콘을 길게 눌러 앱 정보(ⓘ) → 알림을 켜고 돌아오세요. 그래도 안 되면 크롬 → 설정 → 사이트 설정 → 알림에서 이 앱을 허용해주세요.";
@@ -96,11 +104,24 @@ export function PushToggle({ ledgerId }: { ledgerId: string }) {
   /** 켜졌으면 true. 권한을 받지 못하면 이유를 보여 준다 */
   async function enable(): Promise<boolean> {
     // 아이폰은 누른 직후에만 허용 창을 띄울 수 있어 다른 일보다 먼저 묻는다
-    const permission = await withTimeout(
-      Notification.requestPermission(),
-      60_000,
-      new PushError(`알림 허용 창에 응답이 없어요. 창이 보이지 않았다면 직접 허용해주세요. ${allowGuide()}`, "PERM-TIMEOUT"),
-    );
+    const noAnswer = new PushError(`알림 허용 창에 응답이 없어요. 창이 보이지 않았다면 직접 허용해주세요. ${allowGuide()}`, "PERM-TIMEOUT");
+    let permission: NotificationPermission;
+    try {
+      permission = Notification.permission === "granted" ? "granted" : await withTimeout(Notification.requestPermission(), isSamsung() ? 12_000 : 60_000, noAnswer);
+    } catch (e) {
+      if (e !== noAnswer || !isSamsung()) throw e;
+      // 허용 요청이 답하지 않아도 구독은 될 수 있어 바로 등록해 본다
+      const state = Notification.permission;
+      try {
+        await registerPush(ledgerId);
+      } catch (failure) {
+        throw new PushError(SAMSUNG_GUIDE, `PERM-HANG-${state}-${failure instanceof PushError ? failure.code : "?"}`);
+      }
+      report(`on:PERM-HANG-${state}-OK`);
+      rememberPushOff(false);
+      setStatus("on");
+      return true;
+    }
     if (permission === "denied") {
       setStatus("denied");
       report("on:PERM-DENIED");

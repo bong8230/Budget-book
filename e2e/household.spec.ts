@@ -218,6 +218,25 @@ test("알림을 허용하지 않으면 이유를 보여 주고 다시 누를 수
   await expect(page.getByText(/상태: 이 기기는 등록 안 됨/)).toBeVisible();
 });
 
+test("삼성 인터넷이 알림 허용 요청에 답하지 않으면 크롬 설치를 안내한다", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    baseURL,
+    userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36",
+  });
+  await signIn(context, alice, baseURL!);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Notification.requestPermission = () => new Promise(() => {});
+    PushManager.prototype.subscribe = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await page.goto("/settings/notifications");
+  await page.getByRole("button", { name: "알림 켜고 시험 알림 보내기" }).click();
+  await expect(page.getByText(/크롬에서 가계부를 열고.*PERM-HANG-default-SUB-NotAllowedError/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("switch", { name: "푸시 알림" })).toBeEnabled();
+  await context.close();
+});
+
 test("기기 토큰을 만들고 잘못된 토큰은 거부한다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings/import");
