@@ -3,6 +3,7 @@ import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
 import { listCategories, listPaymentMethods, listTransactions, searchTransactions } from "@/lib/db/queries";
 import { MonthSwitcher } from "@/components/month-switcher";
+import { SearchButton, SearchForm } from "@/components/transaction-search";
 import { TransactionTable } from "@/components/transaction-table";
 import { MonthCalendar } from "@/components/month-calendar";
 import Link from "next/link";
@@ -60,10 +61,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   if (pickedDay) {
     return (
       <div key={pickedDay} className="page-enter">
-        <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
-          <span className="tabular text-sm font-semibold">{formatWon(expense)}</span>
-        </PageHeader>
-        <div className="mb-4"><SearchForm /></div>
+        <div className="relative">
+          <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
+            <span className="tabular text-sm font-semibold">{formatWon(expense)}</span>
+            <SearchButton />
+          </PageHeader>
+        </div>
         {suggest && cat && names.has(cat) && (
           <div className="mb-4">
             <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
@@ -76,11 +79,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-4">
-      <SearchForm />
-      <div className="flex items-center justify-between gap-2">
+      <div className="relative flex items-center justify-between gap-1">
         <div className="min-w-0 flex-1">
           <MonthSwitcher month={month} startDay={startDay} basePath="/transactions" query={calendar ? undefined : "view=list"} />
         </div>
+        <SearchButton />
         <ViewToggle month={month} calendar={calendar} />
       </div>
 
@@ -126,17 +129,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <TransactionTable items={rows} openDay={rows[0]?.occurredOn ?? null} />
       )}
     </div>
-  );
-}
-
-function SearchForm({ query = "" }: { query?: string }) {
-  return (
-    <form key={query} action="/transactions" method="get" role="search" className="flex items-center gap-2">
-      <input type="search" name="q" aria-label="내역 검색" placeholder="내역 검색" defaultValue={query}
-        className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2" />
-      <button type="submit" className="rounded-xl bg-accent px-3 py-2 font-semibold text-accent-ink">검색</button>
-      {query && <Link href="/transactions" className="p-2 text-sm text-muted">지우기</Link>}
-    </form>
   );
 }
 

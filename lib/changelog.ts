@@ -6,6 +6,11 @@ export type Release = { version: string; date: string; changes: string[] };
  */
 export const releases: Release[] = [
   {
+    version: "1.7.1",
+    date: "2026-12-19",
+    changes: ["내역 검색칸을 숨기고, 돋보기 버튼을 누를 때만 열리도록 변경"],
+  },
+  {
     version: "1.7.0",
     date: "2026-12-19",
     changes: [

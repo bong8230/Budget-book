@@ -350,7 +350,9 @@ test("고정지출을 등록하면 홈에 '이번 달 나갈 돈'으로 보인�
   await page.getByLabel("금액").fill("17000");
   await page.getByLabel("시작일").fill(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-28`);
   await page.getByLabel("날짜가 되면 내역에 자동으로 등록").uncheck();
+  const reloaded = page.waitForEvent("load"); // 저장하면 화면을 새로 연다
   await page.getByRole("button", { name: "추가", exact: true }).click();
+  await reloaded;
   await expect(page.getByRole("link", { name: "넷플릭스", exact: true })).toBeVisible();
 
   await page.goto("/");
@@ -768,6 +770,9 @@ test("지출내역과 메모를 나눠 적고, 다음에 자동으로 채우고,
 
   const search = async (text: string) => {
     await page.goto("/transactions");
+    await expect(page.getByRole("searchbox", { name: "내역 검색" })).toHaveCount(0); // 돋보기를 눌러야 열린다
+    await page.getByRole("button", { name: "검색 열기" }).click();
+    await expect(page.getByRole("searchbox", { name: "내역 검색" })).toBeFocused();
     await page.getByRole("searchbox", { name: "내역 검색" }).fill(text);
     await page.getByRole("searchbox", { name: "내역 검색" }).press("Enter");
     await expect(page).toHaveURL(/q=/);
