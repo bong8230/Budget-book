@@ -26,6 +26,12 @@ describe('import parsing', () => {
   it('recognizes an explicitly labeled merchant and Korean month/day', () => {
     expect(parseNotification('신한카드\n승인 금액: 8,900원\n가맹점: 스타벅스 강남점\n11월 11일 12:30', new Date('2026-11-11T03:30:00Z'))).toMatchObject({ type:'expense', amount:8900, occurred_on:'2026-11-11', merchant:'스타벅스 강남점' });
   });
+  it('reads the Shinhan app format without taking the running total as the amount', () => {
+    const text = '[신한카드(1234)승인] 홍*동\n- 승인금액: 34,420원(일시불)\n- 승인일시: 12/19 21:41\n- 가맹점명: 주식회사 행복상점\n- 누적금액: 627,599원\n\n[신한카드 1544-7000]';
+    expect(parseNotification(text, new Date('2026-12-19T12:41:41Z'))).toEqual({ type: 'expense', amount: 34420, occurred_on: '2026-12-19', merchant: '주식회사 행복상점' });
+  });
+  it.each(['누적 627,599원', '누적이용금액 627,599원', '잔여한도: 627,599원', '잔액: 627,599원'])('ignores %s', (extra) =>
+    expect(parseNotification(`카드 승인 3,000원\n${extra}`).amount).toBe(3000));
   it('keeps foreign-currency merchant without inventing a KRW amount', () => {
     expect(parseNotification('KB국민카드\n해외승인 USD 10.00\n가맹점: STORE', new Date('2026-11-11T03:30:00Z'))).toMatchObject({ amount:null, merchant:'STORE' });
   });

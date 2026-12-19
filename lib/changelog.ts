@@ -12,6 +12,11 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.8.2",
+    date: "2026-12-19",
+    changes: ["신한카드 앱 알림에서 누적금액을 빼고 승인금액과 가맹점 이름을 정확히 읽도록 수정"],
+  },
+  {
     version: "1.8.1",
     date: "2026-12-19",
     changes: ["안드로이드 알림 전달 앱 Message487을 바로 연결할 수 있게 하고, 자동 가져오기 화면에 설정 방법 안내"],
