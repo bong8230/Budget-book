@@ -12,6 +12,15 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.12.1",
+    date: "2026-12-20",
+    changes: [
+      "반복 결제의 시작일을 지난 날짜로 바꿔도 지난 내역을 새로 만들지 않음 (횟수는 시작일부터 셈)",
+      "자동 등록이 여러 건이면 알림을 하나로 묶어서 보냄",
+    ],
+    notice: { title: "자동 등록 알림을 하나로 묶었어요", body: "반복 결제 시작일을 바꿔도 지난 내역이 새로 생기지 않아요." },
+  },
+  {
     version: "1.12.0",
     date: "2026-12-20",
     changes: [

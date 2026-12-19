@@ -892,6 +892,17 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   const res = await page.request.get("/api/export?format=csv");
   expect((await res.text()).split("\n").filter((line) => line.includes("E2E주간커피"))).toHaveLength(3);
 
+  // 시작일을 더 앞으로 고쳐도 지난 내역은 새로 생기지 않는다
+  const earlier = new Date(Date.now() + 9 * 3600_000 - 24 * 86400_000).toISOString().slice(0, 10);
+  await page.goto("/recurring");
+  await page.getByRole("link", { name: "E2E주간커피 수정" }).click();
+  await page.getByLabel("시작일").fill(earlier);
+  const edited = page.waitForEvent("load"); // 저장하면 화면을 새로 연다
+  await page.getByRole("button", { name: "수정 저장" }).click();
+  await edited;
+  const after = await page.request.get("/api/export?format=csv");
+  expect((await after.text()).split("\n").filter((line) => line.includes("E2E주간커피"))).toHaveLength(3);
+
   // 등록된 반복을 누르면 수정 화면이 열리고, 목록에서 바로 지울 수 있다
   await page.goto("/recurring");
   const repeat = page.getByRole("region", { name: "등록된 반복" }).getByRole("listitem").filter({ hasText: "E2E주간커피" });

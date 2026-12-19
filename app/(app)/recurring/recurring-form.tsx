@@ -80,6 +80,7 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
         <input type="checkbox" name="autoCreate" defaultChecked={item ? item.auto_create : true} className="size-4 accent-[var(--accent)]" />
         날짜가 되면 내역에 자동으로 등록
       </label>
+      <p className="text-xs text-muted">시작일이 지난 날짜여도 오늘부터 등록해요. 횟수는 시작일부터 세요.</p>
       <Field label="종류" htmlFor="rc-type">
         <select id="rc-type" name="type" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
           <option value="expense">지출</option>

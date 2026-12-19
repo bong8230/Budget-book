@@ -42,8 +42,7 @@ import {
   updateTransaction,
 } from "@/lib/db/queries";
 import { trashTransaction } from "@/lib/db/trash";
-import type { PaymentMethod, RecurringItem, TransactionType } from "@/lib/db/types";
-import { dueDates } from "@/lib/recurring";
+import type { PaymentMethod, TransactionType } from "@/lib/db/types";
 import { parseVoice } from "@/lib/voice/parse";
 import { resolveVoiceEntry } from "@/lib/voice/category";
 import type { FormState } from "@/components/transaction-form";
@@ -613,22 +612,6 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
 
   const ctx = await getAppContext();
-  // 수동이던 항목에 자동 등록을 새로 켜면, 이미 손으로 넣었을 지난 회차를 다시 만들지 않도록 오늘부터 시작한다
-  let start = startDate;
-  let count = maxCount;
-  if (id && autoCreate && startDate < todayIso()) {
-    const { data: before } = await ctx.db.from("recurring_items").select("auto_create").eq("id", id).maybeSingle<{ auto_create: boolean }>();
-    if (before && !before.auto_create) {
-      const schedule = { frequency, start_date: startDate, day_of_month: Number(startDate.slice(8)), end_date: endDate, max_count: null } as RecurringItem;
-      const today = todayIso();
-      const yesterday = new Date(`${today}T00:00:00Z`);
-      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-      const past = dueDates(schedule, startDate, yesterday.toISOString().slice(0, 10)).length;
-      const next = dueDates(schedule, today, `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`)[0];
-      if (next) start = next;
-      if (count !== null) count = Math.max(1, count - past);
-    }
-  }
   const values = {
     name,
     memo: str(formData, "memo"),
@@ -640,9 +623,11 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
     payment_method_id: optionalId(formData, "paymentMethodId"),
     active: true,
     frequency: frequency as "weekly" | "monthly" | "yearly",
-    start_date: start,
+    start_date: startDate,
+    // 시작일이 지난 날짜여도 지난 내역은 만들지 않는다. 시작일은 몇 회차인지 세는 데만 쓴다
+    create_from: todayIso(),
     end_date: endDate,
-    max_count: count,
+    max_count: maxCount,
     auto_create: autoCreate,
   };
   const { error } = id ? await updateRecurring(ctx.db, id, values) : await addRecurring(ctx.db, { ledger_id: ctx.ledger.id, ...values });
