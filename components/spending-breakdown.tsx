@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CategoryBars, type CategoryShare } from "./report-charts";
 
-type Props = { categories: CategoryShare[]; payments: CategoryShare[]; total: number; hint?: string; emptyText: string };
+type Props = { categories: CategoryShare[]; payments: CategoryShare[]; total: number; hint?: string; emptyText: string; initial?: "categories" | "payments" };
 
 const TABS = [
   { value: "categories", label: "카테고리" },
@@ -11,8 +11,8 @@ const TABS = [
 ] as const;
 
 /** 이번 달 지출을 카테고리별 또는 결제수단별로 나눠 본다 */
-export function SpendingBreakdown({ categories, payments, total, hint, emptyText }: Props) {
-  const [by, setBy] = useState<(typeof TABS)[number]["value"]>("categories");
+export function SpendingBreakdown({ categories, payments, total, hint, emptyText, initial = "categories" }: Props) {
+  const [by, setBy] = useState<(typeof TABS)[number]["value"]>(initial);
   return (
     <section aria-label="지출 나눠 보기" className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-3">

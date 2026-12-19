@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listTransactionsRange } from "@/lib/db/queries";
 import { nthDay, periodProgress } from "@/lib/period";
 import { categoryChange, monthlyTotals } from "@/lib/report";
-import { entryParts } from "@/lib/report/memo-parts";
+import { detailKey, detailUrl, type DetailBy } from "@/lib/report/detail";
 import type { Transaction } from "@/lib/db/types";
 import { MonthlyBars } from "@/components/report-charts";
 import { SpendingBreakdown } from "@/components/spending-breakdown";
@@ -11,8 +11,8 @@ import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/com
 
 export const metadata = { title: "리포트 · 우리집 가계부" };
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const { month: asked } = await searchParams;
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string; by?: string }> }) {
+  const { month: asked, by } = await searchParams;
   const { db, ledger, startDay } = await getAppContext();
   const thisMonth = currentMonth(startDay);
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked < thisMonth ? asked : thisMonth;
@@ -42,18 +42,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const diff = now.expense - before.expense;
   const versus = ongoing ? "지난달 이맘때보다" : "지난달보다";
 
-  // 결제수단별은 카테고리 자리에 결제수단 이름을 넣어 같은 계산을 쓴다
-  const byPayment = (list: typeof rows) =>
-    list.map((t) => ({ ...t, category_id: (t.payment_method_id && methodNames.get(t.payment_method_id)) || entryParts(t).payment || null }));
-  const breakdown = (all: typeof rows, compared: typeof rows, label: (key: string | null) => string) => {
-    const changes = new Map(categoryChange(compared, month, previous, startDay).map((c) => [c.categoryId, c.change]));
-    return categoryChange(all, month, previous, startDay)
+  // 묶는 기준(카테고리 id 또는 결제수단 이름)을 카테고리 자리에 넣어 같은 계산을 쓴다. 누르면 열리는 목록도 같은 기준이다
+  const breakdown = (by: DetailBy, label: (key: string) => string) => {
+    const keyed = (list: typeof rows) => list.map((t) => ({ ...t, category_id: detailKey(t, by, names, methodNames) }));
+    const changes = new Map(categoryChange(keyed(comparable), month, previous, startDay).map((c) => [c.categoryId, c.change]));
+    return categoryChange(keyed(rows), month, previous, startDay)
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
-      .map((c) => ({ name: label(c.categoryId), amount: c.amount, change: before.expense > 0 ? (changes.get(c.categoryId) ?? 0) : null }));
+      .map((c) => ({ name: label(c.categoryId ?? ""), href: detailUrl(month, by, c.categoryId ?? ""), amount: c.amount, change: before.expense > 0 ? (changes.get(c.categoryId) ?? 0) : null }));
   };
-  const categoryShares = breakdown(rows, comparable, (id) => (id && names.get(id)) || "미분류");
-  const paymentShares = breakdown(byPayment(rows), byPayment(comparable), (name) => name ?? "결제수단 없음");
+  const categoryShares = breakdown("category", (id) => names.get(id) ?? "미분류");
+  const paymentShares = breakdown("payment", (name) => name || "결제수단 없음");
 
   const past = totals.slice(0, 5).filter((t) => t.expense > 0);
   const average = past.length ? Math.round(past.reduce((s, t) => s + t.expense, 0) / past.length) : null;
@@ -101,6 +100,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       <SpendingBreakdown
         key={`breakdown-${month}`}
+        initial={by === "payment" ? "payments" : "categories"}
         categories={categoryShares}
         payments={paymentShares}
         total={expense}

@@ -10,6 +10,7 @@ import { MonthCalendar } from "@/components/month-calendar";
 import Link from "next/link";
 import { periodOf } from "@/lib/period";
 import { PageHeader } from "@/components/page-header";
+import { detailKey, detailUrl } from "@/lib/report/detail";
 import { dayUrl, formatWon, isMonthKey, monthLabel } from "@/components/format";
 
 function seoulToday() {
@@ -54,7 +55,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
   for (const t of transactions) {
     if (t.type !== "expense") continue;
-    const key = (t.category_id && names.get(t.category_id)) || "미분류";
+    const key = detailKey(t, "category", names, new Map());
     byCategory.set(key, (byCategory.get(key) ?? 0) + Number(t.amount));
   }
   const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
@@ -106,17 +107,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <details className="rounded-2xl border border-line bg-surface p-4">
           <summary className="cursor-pointer text-sm font-semibold">카테고리별 지출</summary>
           <ul className="mt-2 divide-y divide-line">
-            {top.map(([name, amount]) => (
-              <li key={name} className="py-2.5 text-sm last:pb-0">
-                <div className="tabular flex justify-between">
-                  <span>{name}</span>
-                  <span>
-                    {formatWon(amount)} <span className="text-muted">({Math.round((amount / expense) * 100)}%)</span>
-                  </span>
-                </div>
-                <div className="mt-1 h-1.5 rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${(amount / top[0][1]) * 100}%` }} />
-                </div>
+            {top.map(([id, amount]) => (
+              <li key={id} className="text-sm">
+                <Link href={detailUrl(month, "category", id, "transactions")} className="-mx-2 block rounded-xl px-2 py-2.5 active:bg-surface-2">
+                  <div className="tabular flex justify-between">
+                    <span>{names.get(id) ?? "미분류"}</span>
+                    <span>
+                      {formatWon(amount)} <span className="text-muted">({Math.round((amount / expense) * 100)}%)<span aria-hidden className="ml-2">›</span></span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-surface-2">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${(amount / top[0][1]) * 100}%` }} />
+                  </div>
+                </Link>
               </li>
             ))}
           </ul>

@@ -475,6 +475,75 @@ test("리포트가 차트와 표로 보인다", async ({ page, context, baseURL 
   await expect(page.getByRole("link", { name: "다음 달" })).toBeVisible();
 });
 
+test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내역만 펼쳐진다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("breakdown");
+  try {
+    await signIn(context, user, baseURL!);
+    await page.goto("/onboarding");
+    await page.getByRole("textbox").first().fill("지출 상세 테스트");
+    await page.getByRole("button", { name: "만들기" }).click();
+    await page.waitForURL(url => url.pathname !== "/onboarding");
+
+    const db = admin();
+    const { data: member } = await db.from("ledger_members").select("ledger_id").eq("user_id", user.id).single().throwOnError();
+    const ledger_id = member!.ledger_id;
+    const food = crypto.randomUUID(), travel = crypto.randomUUID(), card = crypto.randomUUID();
+    await db.from("categories").insert([
+      { id: food, ledger_id, type: "expense", name: "테스트 식사" },
+      { id: travel, ledger_id, type: "expense", name: "테스트 이동" },
+    ]).throwOnError();
+    await db.from("payment_methods").insert({ id: card, ledger_id, name: "테스트카드", kind: "card" }).throwOnError();
+
+    const { y, m } = today();
+    const month = `${y}-${String(m).padStart(2, "0")}`;
+    const lastDay = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+    const base = { ledger_id, created_by: user.id, type: "expense", occurred_on: `${month}-01`, category_id: food, payment_method_id: card };
+    const entries = [
+      { ...base, title: "아침 식사", amount: 1200 },
+      { ...base, title: "점심 식사", amount: 3400, occurred_on: `${month}-02`, payment_method_id: null },
+      { ...base, title: "버스 요금", amount: 700, category_id: travel },
+      { ...base, title: "분류 전 구매", amount: 900, category_id: null, payment_method_id: null },
+      { ...base, title: "이번 달 수입", amount: 6300, type: "income", category_id: null },
+      { ...base, title: "지난달 식사", amount: 5200, occurred_on: lastDay },
+    ].map(row => ({ ...row, id: crypto.randomUUID() }));
+    await db.from("transactions").insert(entries).throwOnError();
+
+    async function checkDetail(name: string, by: string, key: string, titles: string[], total: string, origin: "reports" | "transactions") {
+      await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
+      await expect(page).toHaveURL(url => url.pathname === "/reports/detail" && url.searchParams.get("month") === month
+        && url.searchParams.get("by") === by && url.searchParams.get("key") === key
+        && url.searchParams.get("from") === (origin === "transactions" ? "transactions" : null));
+      await expect(page.getByRole("heading", { name: new RegExp(name) })).toBeVisible();
+      const summary = page.getByRole("region", { name: "지출 합계" });
+      await expect(summary.getByText(`${titles.length}건`, { exact: true })).toBeVisible();
+      await expect(summary.getByText(total, { exact: true })).toBeVisible();
+      for (const entry of entries) {
+        const row = page.locator(`a[href="/transactions/${entry.id}"]`);
+        if (titles.includes(entry.title)) {
+          await expect(row).toBeVisible();
+          await expect(row).toContainText(entry.title);
+        } else {
+          await expect(row).toHaveCount(0);
+        }
+      }
+      await page.getByRole("link", { name: "뒤로", exact: true }).click();
+      await expect(page).toHaveURL(url => url.pathname === `/${origin}` && (url.searchParams.get("month") ?? month) === month);
+    }
+
+    await page.goto(`/reports?month=${month}`);
+    await checkDetail("테스트 식사", "category", food, ["아침 식사", "점심 식사"], "4,600원", "reports");
+    await checkDetail("미분류", "category", "", ["분류 전 구매"], "900원", "reports");
+    await page.getByRole("radio", { name: "결제수단" }).click();
+    await checkDetail("테스트카드", "payment", "테스트카드", ["아침 식사", "버스 요금"], "1,900원", "reports");
+
+    await page.goto(`/transactions?month=${month}`);
+    await page.locator("summary").filter({ hasText: "카테고리별 지출" }).click();
+    await checkDetail("테스트 식사", "category", food, ["아침 식사", "점심 식사"], "4,600원", "transactions");
+  } finally {
+    await deleteTestUser(user);
+  }
+});
+
 test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대기함은 안 보인다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await sendImport(page, `신한카드 승인 3,300원 ${md} 편의점`); // alice 의 대기 내역

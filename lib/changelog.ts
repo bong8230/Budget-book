@@ -12,6 +12,12 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.11.0",
+    date: "2026-12-20",
+    changes: ["내역과 리포트에서 카테고리를 누르면 그 달에 그 카테고리로 쓴 내역만 표시", "리포트의 결제수단별 지출도 누르면 내역 목록 표시"],
+    notice: { title: "카테고리별로 쓴 내역을 볼 수 있어요", body: "리포트에서 식비나 기타 같은 카테고리를 눌러 보세요." },
+  },
+  {
     version: "1.10.1",
     date: "2026-12-20",
     changes: [

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { formatWon, monthLabel } from "./format";
 
@@ -134,7 +135,7 @@ export function MonthlyBars({ data }: { data: MonthTotal[] }) {
 /* ───────── 카테고리 비중 (단일 계열 가로 막대) ───────── */
 
 /** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
-export type CategoryShare = { name: string; amount: number; change: number | null };
+export type CategoryShare = { name: string; href: string; amount: number; change: number | null };
 
 export function CategoryBars({ label, data, total, emptyText }: { label: string; data: CategoryShare[]; total: number; emptyText: string }) {
   if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
@@ -142,26 +143,31 @@ export function CategoryBars({ label, data, total, emptyText }: { label: string;
   return (
     <ul className="divide-y divide-line" aria-label={label}>
       {data.map((c) => (
-        <li key={c.name} className="tabular py-3 first:pt-0 last:pb-0">
-          <div className="flex justify-between text-[15px]">
-            <span>{c.name}</span>
-            <span className="font-semibold">{formatWon(c.amount)}</span>
-          </div>
-          <div className="mt-1.5 h-2 rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-chart-expense" style={{ width: `${(c.amount / top) * 100}%` }} />
-          </div>
-          <div className="mt-1.5 flex justify-between text-xs text-muted">
-            <span>{total ? Math.round((c.amount / total) * 100) : 0}%</span>
-            {c.change !== null && c.change !== 0 && (
-              <span>
-                <span aria-hidden className={c.change > 0 ? "text-expense" : "text-income"}>
-                  {c.change > 0 ? "▲" : "▼"}
-                </span>{" "}
-                {formatWon(Math.abs(c.change))}
-                <span className="sr-only">{c.change > 0 ? " 증가" : " 감소"}</span>
+        <li key={c.href} className="tabular">
+          <Link href={c.href} className="-mx-2 block rounded-xl px-2 py-3 active:bg-surface-2">
+            <div className="flex justify-between text-[15px]">
+              <span>{c.name}</span>
+              <span className="font-semibold">
+                {formatWon(c.amount)}
+                <span aria-hidden className="ml-2 font-normal text-muted">›</span>
               </span>
-            )}
-          </div>
+            </div>
+            <div className="mt-1.5 h-2 rounded-full bg-surface-2">
+              <div className="h-full rounded-full bg-chart-expense" style={{ width: `${(c.amount / top) * 100}%` }} />
+            </div>
+            <div className="mt-1.5 flex justify-between text-xs text-muted">
+              <span>{total ? Math.round((c.amount / total) * 100) : 0}%</span>
+              {c.change !== null && c.change !== 0 && (
+                <span>
+                  <span aria-hidden className={c.change > 0 ? "text-expense" : "text-income"}>
+                    {c.change > 0 ? "▲" : "▼"}
+                  </span>{" "}
+                  {formatWon(Math.abs(c.change))}
+                  <span className="sr-only">{c.change > 0 ? " 증가" : " 감소"}</span>
+                </span>
+              )}
+            </div>
+          </Link>
         </li>
       ))}
     </ul>
