@@ -2,6 +2,7 @@ import { RuleSuggestion } from "@/components/rule-suggestion";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
 import { listCategories, listPaymentMethods, listTransactions, searchTransactions } from "@/lib/db/queries";
+import { countComments } from "@/lib/db/comments";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { SearchButton, SearchForm } from "@/components/transaction-search";
 import { TransactionTable } from "@/components/transaction-table";
@@ -27,10 +28,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const pickedDay = rawDay && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawDay) ? rawDay : null;
   const month = pickedDay ? periodOf(pickedDay, startDay) : isMonthKey(raw) ? raw : periodOf(today, startDay);
 
-  const [{ data: txs, error }, { data: categories }, { data: methods }] = await Promise.all([
+  const [{ data: txs, error }, { data: categories }, { data: methods }, comments] = await Promise.all([
     query ? searchTransactions(db, ledger.id, query) : listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    countComments(db, ledger.id),
   ]);
   if (error) throw error;
   const transactions = txs ?? [];
@@ -41,7 +43,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div className="space-y-4">
         <SearchForm query={query} />
         <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}</p>
-        {rows.length ? <TransactionTable key={query} items={rows} openAll /> : (
+        {rows.length ? <TransactionTable key={query} items={rows} comments={comments} openAll /> : (
           <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">검색 결과가 없어요</p>
         )}
       </div>
@@ -68,11 +70,9 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           </PageHeader>
         </div>
         {suggest && cat && names.has(cat) && (
-          <div className="mb-4">
-            <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
-          </div>
+          <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
         )}
-        <TransactionTable items={rows} openDay={pickedDay} scroll />
+        <TransactionTable items={rows} comments={comments} openDay={pickedDay} scroll />
       </div>
     );
   }
@@ -126,7 +126,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       {calendar ? (
         <MonthCalendar month={month} startDay={startDay} items={rows} today={today} hrefFor={dayUrl} />
       ) : (
-        <TransactionTable items={rows} openDay={rows[0]?.occurredOn ?? null} />
+        <TransactionTable items={rows} comments={comments} openDay={rows[0]?.occurredOn ?? null} />
       )}
     </div>
   );

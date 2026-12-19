@@ -572,6 +572,76 @@ test("다른 가계부 사람은 데이터에 접근할 수 없다 (RLS)", async
   expect(error).not.toBeNull();
 });
 
+test("댓글로 물어보면 배우자가 지출내역과 카테고리를 채우며 답한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const day = todayUrl.split("day=")[1];
+  const { data: ledger } = await admin().from("ledger_members").select("ledger_id").eq("user_id", alice.id).single();
+  const { data: tx, error } = await admin()
+    .from("transactions")
+    .insert({ ledger_id: ledger!.ledger_id, created_by: bob.id, type: "expense", amount: 8800, occurred_on: day, title: "E2E모름", memo: "" })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  await page.goto(`/transactions/${tx!.id}`);
+  await page.getByRole("link", { name: "댓글로 물어보기" }).click();
+  await page.getByRole("button", { name: "이거 뭐 산 거예요?" }).click();
+  await page.getByRole("button", { name: "댓글 남기기" }).click();
+  await expect(page.getByRole("list", { name: "댓글 목록" })).toContainText("이거 뭐 산 거예요?");
+  // 내가 물어본 내역에는 답하기 칸이 나오지 않는다
+  await expect(page.getByLabel("무엇에 썼나요?")).toHaveCount(0);
+
+  await context.clearCookies();
+  await signIn(context, bob, baseURL!);
+  await page.goto(`/transactions/${tx!.id}/comments`); // 알림을 누르면 열리는 주소
+  await page.getByLabel("무엇에 썼나요?").fill("E2E기저귀");
+  await page.getByRole("button", { name: "생활", exact: true }).click();
+  await page.getByRole("button", { name: "저장하고 답하기" }).click();
+  await expect(page.getByRole("list", { name: "댓글 목록" })).toContainText("E2E기저귀, 생활");
+  await expect(page.getByRole("region", { name: "내역" })).toContainText("E2E기저귀");
+  await page.goto(todayUrl);
+  const row = page.getByRole("link", { name: /E2E기저귀/ });
+  await expect(row).toContainText("생활");
+  await expect(row).toContainText("댓글 2");
+
+  await context.clearCookies();
+  await signIn(context, carol, baseURL!);
+  await page.goto(`/transactions/${tx!.id}/comments`);
+  await expect(page.getByText("E2E기저귀")).toHaveCount(0);
+});
+
+test("숫자판으로 계산하고, 빈 결제수단을 한꺼번에 채운다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("fill");
+  try {
+    await signIn(context, user, baseURL!);
+    await page.goto("/onboarding");
+    await page.getByRole("textbox").first().fill("채우기");
+    await page.getByRole("button", { name: "만들기" }).click();
+    await page.waitForURL((url) => !url.pathname.includes("onboarding"));
+    const { data: member } = await admin().from("ledger_members").select("ledger_id").eq("user_id", user.id).single();
+    const { error } = await admin().from("payment_methods").insert({ ledger_id: member!.ledger_id, name: "채움카드", kind: "card" });
+    expect(error).toBeNull();
+
+    await page.goto("/transactions/new");
+    for (const key of ["1", "2", "00", "더하기", "3", "00", "곱하기", "2"]) await page.getByRole("button", { name: key, exact: true }).click();
+    await expect(page.getByLabel("계산식")).toContainText("1,200 + 300 × 2 =");
+    await expect(page.locator("output")).toHaveText("1,800원");
+    await page.getByLabel("지출내역").fill("계산한 것");
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(page.getByRole("link", { name: /계산한 것/ })).toContainText("1,800원");
+
+    await page.goto("/settings/payment-methods");
+    await page.getByRole("link", { name: /결제수단이 빈 지출 1건/ }).click();
+    await page.getByRole("checkbox", { name: /월 전체/ }).check();
+    await page.getByLabel("결제수단", { exact: true }).selectOption({ label: "채움카드" });
+    await page.getByRole("button", { name: "1건 채우기" }).click();
+    await expect(page.getByText("결제수단이 빈 지출이 없어요.")).toBeVisible();
+    await page.goto(todayUrl);
+    await expect(page.getByRole("link", { name: /계산한 것/ })).toContainText("채움카드");
+  } finally {
+    await deleteTestUser(user);
+  }
+});
+
 test("내역에 시간을 정하면 목록에 보이고 늦은 시간이 위로 온다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   for (const [memo, time] of [["E2E아침", "07:05"], ["E2E밤", "23:58"]]) {
@@ -850,6 +920,7 @@ test("카테고리를 고치면 규칙을 제안하고, 다음부터 그 가게�
   await page.getByRole("button", { name: "저장" }).click();
   const card = page.getByRole("region", { name: "분류 규칙 제안" });
   await expect(card).toContainText("E2E동네상점");
+  await expect(card).toBeInViewport({ ratio: 1 }); // 목록이 그날로 스크롤돼도 가려지지 않는다
   await card.getByRole("button", { name: "규칙 만들기" }).click();
   await expect(card).toHaveCount(0);
   await expect(page).not.toHaveURL(/suggest=/);

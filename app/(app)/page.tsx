@@ -33,6 +33,7 @@ export default async function HomePage() {
   const pendingCount = pending?.length ?? 0;
 
   // 결제일을 정해 둔 카드만 다음 카드값을 보여 준다
+  const emptyPayment = transactions.filter((t) => t.type === "expense" && !t.payment_method_id).length;
   const cards = (methods ?? []).flatMap((m) => (m.billing_day && m.billing_cutoff_day ? [{ id: m.id as string, name: m.name as string, billings: upcomingBillings(today, m.billing_day, m.billing_cutoff_day) }] : []));
   const periods = cards.flatMap((c) => c.billings);
   const { data: cardSpending } = cards.length
@@ -130,6 +131,12 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
+          {emptyPayment > 0 && (
+            <Link href="/settings/payment-methods/fill" className="mt-2 flex justify-between gap-2 border-t border-line pt-3 text-xs">
+              <span className="text-muted">이번 달 지출 {emptyPayment}건은 결제수단이 비어 빠졌어요</span>
+              <span className="shrink-0 font-semibold text-accent">채우기</span>
+            </Link>
+          )}
         </section>
       )}
 

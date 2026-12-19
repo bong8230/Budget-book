@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { createRuleFromSuggestionAction } from "@/app/(app)/actions";
 
-/** 카테고리를 바꾼 직후: "다음에도 ○○는 △△로 분류할까요?" */
+/** 카테고리를 바꾼 직후: "다음에도 ○○는 △△로 분류할까요?" 목록이 그날로 스크롤돼도 보이게 하단 메뉴 위에 띄운다 */
 export function RuleSuggestion({ keyword, categoryId, categoryName }: { keyword: string; categoryId: string; categoryName: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function RuleSuggestion({ keyword, categoryId, categoryName }: { keyword:
   }
 
   return (
-    <section aria-label="분류 규칙 제안" className="rounded-2xl border border-accent/40 bg-surface p-4">
+    <section aria-label="분류 규칙 제안" className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 mx-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-accent bg-surface p-4 shadow-xl">
       <p className="text-sm">
         다음에도 <b>‘{keyword}’</b>은(는) <b>{categoryName}</b>(으)로 분류할까요?
       </p>

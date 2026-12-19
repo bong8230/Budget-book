@@ -7,6 +7,7 @@
 - 은행·카드의 입출금 알림을 자동으로 가져와 **확인 대기함**에서 등록하거나 무시
 - 상대방 입력과 확인 대기 내역을 웹 푸시로 알림
 
+무엇이 바뀌었는지는 [업데이트 내역](CHANGELOG.md)과 [커밋 기록](docs/COMMITS.md)에 한국어로 정리합니다.
 자세한 명세는 [docs/SPEC.md](docs/SPEC.md), 알림 가져오기 설정은 [docs/IMPORT_SETUP.md](docs/IMPORT_SETUP.md)를 보세요.
 
 ## 기술 스택

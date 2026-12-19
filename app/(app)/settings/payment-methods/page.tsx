@@ -14,7 +14,10 @@ const KIND_LABEL: Record<PaymentMethod["kind"], string> = { card: "카드", acco
 export default async function PaymentMethodsPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string }> }) {
   const { edit, error } = await searchParams;
   const { db, user, ledger, members } = await getAppContext();
-  const { data } = await listPaymentMethods(db, ledger.id);
+  const [{ data }, { count: empty }] = await Promise.all([
+    listPaymentMethods(db, ledger.id),
+    db.from("transactions").select("id", { count: "exact", head: true }).eq("ledger_id", ledger.id).eq("type", "expense").is("payment_method_id", null),
+  ]);
   const methods = ((data ?? []) as PaymentMethod[]).filter((m) => !m.archived_at);
   const editing = methods.find((m) => m.id === edit);
 
@@ -28,6 +31,13 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
         <p role="alert" className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm text-expense">
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
+      )}
+
+      {methods.length > 0 && !!empty && (
+        <Link href="/settings/payment-methods/fill" className="mb-4 flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+          <span>결제수단이 빈 지출 {empty}건</span>
+          <span className="font-semibold text-accent">한꺼번에 채우기</span>
+        </Link>
       )}
 
       {methods.length > 0 && (

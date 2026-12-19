@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { suggestForMemo, usualMemo } from "@/lib/categorize/memo";
+import { evaluate, formatExpression, pressKey, type CalcKey } from "@/lib/calc";
 import { formatWon, nowTime, todayIso } from "./format";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
@@ -59,14 +60,28 @@ const TYPES = [
   { value: "transfer", label: "이체" },
 ] as const;
 
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"] as const;
+/** 숫자판. 오른쪽 줄로 간단한 계산을 한다 */
+const KEYS: { key: CalcKey; text: string; label?: string }[] = [
+  ...(["1", "2", "3"] as const).map((key) => ({ key, text: key })),
+  { key: "/", text: "÷", label: "나누기" },
+  ...(["4", "5", "6"] as const).map((key) => ({ key, text: key })),
+  { key: "*", text: "×", label: "곱하기" },
+  ...(["7", "8", "9"] as const).map((key) => ({ key, text: key })),
+  { key: "-", text: "−", label: "빼기" },
+  { key: "00", text: "00" },
+  { key: "0", text: "0" },
+  { key: "del", text: "⌫", label: "지우기" },
+  { key: "+", text: "+", label: "더하기" },
+];
 const FIELD = "h-9 bg-transparent text-right";
-const MAX_AMOUNT = 9_999_999_999;
 
 export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories, titles }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState<TransactionFormValues["type"]>(initial?.type ?? "expense");
-  const [amount, setAmount] = useState<number>(initial?.amount ?? 0);
+  // "12000+3500" 같은 식. 금액은 늘 계산한 결과다
+  const [expr, setExpr] = useState(initial?.amount ? String(initial.amount) : "");
+  const amount = evaluate(expr);
+  const formula = formatExpression(expr);
   const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [memo, setMemo] = useState(initial?.memo ?? "");
@@ -97,14 +112,6 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   const firstMonth = perMonth + (amount - perMonth * months);
 
   const visibleCategories = type === "transfer" ? [] : categories.filter((c) => c.type === type);
-
-  function press(key: (typeof KEYS)[number]) {
-    setAmount((prev) => {
-      if (key === "del") return Math.floor(prev / 10);
-      const next = Number(`${prev}${key}`);
-      return next > MAX_AMOUNT ? prev : next;
-    });
-  }
 
   // 아래 여백: 본문 여백(pb-28)에서 하단 메뉴와 안전 영역(아이폰 홈 막대) 높이만 남긴다.
   // 안전 영역을 빼면 끝까지 내려도 숫자판이 마지막 칸을 덮는다. 9.5rem 은 위쪽 제목과 하단 메뉴 자리
@@ -139,12 +146,20 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         ))}
       </div>
 
-      <output
-        aria-live="polite"
-        className={`tabular block text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
-      >
-        {formatWon(amount)}
-      </output>
+      <div className="flex items-center justify-end gap-3">
+        {/* 식이 길면 방금 누른 뒤쪽이 보이게 왼쪽을 자른다 */}
+        {formula && (
+          <span aria-label="계산식" className="tabular flex min-w-0 flex-1 justify-end overflow-hidden text-sm whitespace-nowrap text-muted">
+            <span>{formula} =</span>
+          </span>
+        )}
+        <output
+          aria-live="polite"
+          className={`tabular block shrink-0 text-right text-4xl font-bold ${amount === 0 ? "text-muted" : type === "income" ? "text-income" : ""}`}
+        >
+          {formatWon(amount)}
+        </output>
+      </div>
 
       {visibleCategories.length > 0 && (
         <div role="group" aria-label="카테고리" className="flex flex-wrap gap-1.5">
@@ -348,16 +363,16 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
             {state.error}
           </p>
         )}
-        <div className="grid grid-cols-3 gap-1">
-          {KEYS.map((k) => (
+        <div className="grid grid-cols-[1fr_1fr_1fr_0.8fr] gap-1">
+          {KEYS.map(({ key, text, label }) => (
             <button
-              key={k}
+              key={key}
               type="button"
-              onClick={() => press(k)}
-              aria-label={k === "del" ? "지우기" : k}
-              className="tabular h-[clamp(2.5rem,5dvh,3.5rem)] rounded-xl border border-line bg-surface text-xl font-semibold active:bg-surface-2"
+              onClick={() => setExpr((prev) => pressKey(prev, key))}
+              aria-label={label ?? text}
+              className={`tabular h-[clamp(2.5rem,5dvh,3.5rem)] rounded-xl border border-line text-xl font-semibold active:bg-surface-2 ${"+-*/".includes(key) ? "bg-surface-2 text-accent" : "bg-surface"}`}
             >
-              {k === "del" ? "⌫" : k}
+              {text}
             </button>
           ))}
         </div>

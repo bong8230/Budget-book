@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAppContext, memberName } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
 import { memoHistory, titleHistory } from "@/lib/categorize/memo";
 import { entryParts, splitMemoTime } from "@/lib/report/memo-parts";
 import { listCategories, listRecentEntries, listPaymentMethods } from "@/lib/db/queries";
+import { listComments } from "@/lib/db/comments";
 import type { Transaction } from "@/lib/db/types";
 import { TransactionForm } from "@/components/transaction-form";
 import { PageHeader } from "@/components/page-header";
@@ -21,11 +23,12 @@ export default async function EditTransactionPage({
   const { id } = await params;
   const { error } = await searchParams;
   const { db, user, ledger, members } = await getAppContext();
-  const [{ data: tx }, { data: categories }, { data: methods }, { data: memos }] = await Promise.all([
+  const [{ data: tx }, { data: categories }, { data: methods }, { data: memos }, { data: comments }] = await Promise.all([
     db.from("transactions").select("*").eq("id", id).eq("ledger_id", ledger.id).maybeSingle<Transaction>(),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
     listRecentEntries(db, ledger.id),
+    listComments(db, id),
   ]);
   if (!tx) notFound();
   // 가져온 내역은 시간이 메모 안에 있다. 시간 칸에 옮겨 보여 주고, 저장하면 그대로 나뉜다
@@ -48,7 +51,12 @@ export default async function EditTransactionPage({
           삭제하지 못했어요. 다시 시도해주세요.
         </p>
       )}
-      <p className="-mt-2 mb-3 px-1 text-xs text-muted">{memberName(members, tx.created_by, user.id)} 입력</p>
+      <p className="-mt-3 mb-1.5 flex items-center justify-between px-1 text-xs text-muted">
+        {memberName(members, tx.created_by, user.id)} 입력
+        <Link href={`/transactions/${tx.id}/comments`} className="py-1.5 pl-3 text-sm font-semibold text-accent">
+          {comments?.length ? `댓글 ${comments.length}` : "댓글로 물어보기"}
+        </Link>
+      </p>
       <TransactionForm
         categories={toOptions(categories ?? [])}
         paymentMethods={toPaymentOptions(methods ?? [])}

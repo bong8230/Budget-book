@@ -138,6 +138,11 @@ export async function listCancelable(db: SupabaseClient, ledgerId: string, amoun
   return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').is('installment_plan_id', null)
     .in('amount', amounts).gte('occurred_on', from).lte('occurred_on', to).order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(200);
 }
+/** 결제수단이 빈 지출. 최근 500건 */
+export async function listEmptyPayment(db: SupabaseClient, ledgerId: string) {
+  return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant').eq('ledger_id', ledgerId).eq('type', 'expense').is('payment_method_id', null)
+    .order('occurred_on', { ascending: false }).order('id').limit(500).returns<Pick<Transaction, 'id' | 'amount' | 'occurred_on' | 'title' | 'memo' | 'merchant'>[]>();
+}
 /** 카드들의 기간 지출 (양 끝 포함) */
 export async function listCardSpending(db: SupabaseClient, ledgerId: string, methodIds: string[], from: string, to: string) {
   return db.from('transactions').select('type,amount,occurred_on,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').in('payment_method_id', methodIds).gte('occurred_on', from).lte('occurred_on', to).limit(1000);

@@ -12,7 +12,7 @@ function dateLabel(day: string, year: string): string {
 }
 
 /** 한 달 목록: 날짜마다 합계를 보여 주고 openDay 만 펼친다. 나머지는 누르면 펼쳐진다 */
-export function TransactionTable({ items, openDay, openAll = false, scroll = false }: { items: TransactionRow[]; openDay?: string | null; openAll?: boolean; scroll?: boolean }) {
+export function TransactionTable({ items, openDay, openAll = false, scroll = false, comments }: { items: TransactionRow[]; comments?: Map<string, number>; openDay?: string | null; openAll?: boolean; scroll?: boolean }) {
   const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Seoul" }).format(new Date());
   const days = new Map<string, TransactionRow[]>();
   if (openDay) days.set(openDay, []); // 내역이 없는 날을 골라도 자리를 보여 준다
@@ -61,6 +61,7 @@ export function TransactionTable({ items, openDay, openAll = false, scroll = fal
                         <span className="block truncate">{r.title || "내역"}{r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}</span>
                         <span className="block truncate text-xs text-muted">
                           {[r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류"), r.paymentMethodName ?? r.payment].filter(Boolean).join(" · ")}
+                          {comments?.has(r.id) && <span className="ml-1.5 font-semibold text-accent">댓글 {comments.get(r.id)}</span>}
                         </span>
                       </span>
                       <span className={r.type === "income" ? "text-income" : r.type === "transfer" ? "text-muted" : ""}>
