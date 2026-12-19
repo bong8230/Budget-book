@@ -4,10 +4,11 @@ import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
 import { notificationTime } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
-import { listCategories, listPaymentMethods, listPendingImports } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listCancelable, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
-import { dayLabel, formatSigned, formatWon } from "@/components/format";
-import { ignoreImportAction, mergeImportAction, quickAcceptImportAction } from "../actions";
+import { cancelCandidates, isCancellation } from "@/lib/import/cancel";
+import { dayLabel, formatSigned, formatWon, todayIso } from "@/components/format";
+import { cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction } from "../actions";
 
 export const metadata = { title: "확인 대기 · 우리집 가계부" };
 
@@ -16,9 +17,12 @@ const SOURCE_LABEL: Record<string, string> = { sms: "문자", notification: "앱
 const ERRORS: Record<string, string> = {
   accept: "등록하지 못했어요. 이미 처리됐거나 금액·날짜를 읽지 못한 내역이면 ‘수정 후 등록’을 써주세요.",
   ignore: "무시 처리하지 못했어요. 다시 시도해주세요.",
+  cancel: "취소 처리하지 못했어요. 원래 내역이 바뀌었거나 이미 지워졌을 수 있어요.",
   merge: "합치지 못했어요. 대상 거래가 지워졌거나 이미 다른 내역과 합쳐졌을 수 있어요.",
 };
 const DONE: Record<string, string> = {
+  cancel: "원래 지출을 휴지통으로 옮겼어요. 30일 안에 복구할 수 있어요.",
+  cancelPending: "결제 알림과 취소 알림을 함께 정리했어요.",
   merge: "기존 거래와 합쳤어요.",
   rule: "규칙을 만들었어요. 다음부터 같은 내역은 자동으로 분류돼요.",
 };
@@ -34,6 +38,24 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const items = (data ?? []) as ImportItem[];
   const categoryName = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const methodName = new Map((methods ?? []).map((m) => [m.id, m.name]));
+
+  // 취소 알림마다 석 달 안의 원래 결제를 찾는다. 아직 등록하지 않은 알림도 본다
+  const cancels = items.filter((i) => isCancellation(i.raw_text) && i.amount != null);
+  const since = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
+  const { data: paid } = cancels.length ? await listCancelable(db, ledger.id, [...new Set(cancels.map((i) => Number(i.amount)))], since, todayIso()) : { data: [] };
+  const originals = new Map<string, Original[]>(
+    cancels.map((item) => {
+      const cancel = { amount: Number(item.amount), merchant: item.merchant, payment_method_id: item.payment_method_id };
+      const waiting = items.filter((i) => i.type === "expense" && i.amount != null && !isCancellation(i.raw_text)).map((i) => ({ ...i, amount: Number(i.amount) }));
+      return [
+        item.id,
+        [
+          ...cancelCandidates(cancel, waiting).map((i) => ({ id: i.id, pending: true, date: i.occurred_on, name: i.merchant, amount: i.amount })),
+          ...cancelCandidates(cancel, paid ?? []).map((t) => ({ id: t.id as string, pending: false, date: t.occurred_on as string, name: entryParts(t).title, amount: Number(t.amount) })),
+        ],
+      ];
+    }),
+  );
 
   return (
     <div className="space-y-4">
@@ -69,6 +91,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             <InboxCard
               key={item.id}
               item={item}
+              originals={originals.get(item.id)}
               categoryName={item.category_id ? categoryName.get(item.category_id) : undefined}
               methodName={item.payment_method_id ? methodName.get(item.payment_method_id) : undefined}
             />
@@ -79,9 +102,12 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categoryName?: string; methodName?: string }) {
+/** 취소 알림이 가리키는 원래 결제. pending 이면 아직 등록하지 않은 알림 */
+type Original = { id: string; pending: boolean; date: string | null; name: string | null; amount: number };
+
+function InboxCard({ item, originals = [], categoryName, methodName }: { item: ImportItem; originals?: Original[]; categoryName?: string; methodName?: string }) {
   const ready = item.amount != null && item.type != null && item.occurred_on != null;
-  const isCancel = /취소/.test(item.raw_text);
+  const isCancel = isCancellation(item.raw_text);
   const dup = item.duplicate;
   const tags = [item.type === "transfer" ? "이체" : categoryName, methodName].filter(Boolean);
 
@@ -95,7 +121,7 @@ function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categ
           </p>
         </div>
         <p className={`tabular shrink-0 font-bold ${item.type === "income" ? "text-income" : item.type === "transfer" ? "text-muted" : ""}`}>
-          {item.amount != null && item.type ? formatSigned(Number(item.amount), item.type) : "금액 미확인"}
+          {item.amount == null ? "금액 미확인" : item.type ? formatSigned(Number(item.amount), item.type) : isCancel ? `취소 ${formatWon(Number(item.amount))}` : "금액 미확인"}
         </p>
       </div>
 
@@ -113,7 +139,36 @@ function InboxCard({ item, categoryName, methodName }: { item: ImportItem; categ
       {item.type === "transfer" && (
         <p className="mt-2 text-xs text-muted">카드대금·계좌 이동으로 보여서 지출 합계와 예산에서 빠져요.</p>
       )}
-      {isCancel && <p className="mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs text-warn">취소 알림일 수 있어요. 원래 거래를 확인해주세요.</p>}
+      {isCancel && originals.length === 0 && (
+        <p className="mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs text-warn">
+          결제 취소 알림이에요. 금액이 같은 원래 결제를 찾지 못했어요. 일부만 취소됐다면 원래 내역의 금액을 고친 뒤 무시를 눌러주세요.
+        </p>
+      )}
+      {originals.length > 0 && (
+        <div className="mt-3 rounded-xl border border-warn/50 p-3 text-sm">
+          <p className="font-semibold">이 결제가 취소됐나요?</p>
+          <ul className="divide-y divide-line">
+            {originals.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-2 py-2 last:pb-0">
+                <span className="min-w-0">
+                  <span className="block truncate">{o.name || "이름 없음"}</span>
+                  <span className="tabular block text-xs text-muted">
+                    {o.date ? dayLabel(o.date, true) : "날짜 미확인"} · {formatWon(o.amount)}
+                    {o.pending ? " · 확인 대기 중" : ""}
+                  </span>
+                </span>
+                <form action={cancelPaymentAction} className="shrink-0">
+                  <input type="hidden" name="importId" value={item.id} />
+                  <input type="hidden" name={o.pending ? "originalId" : "transactionId"} value={o.id} />
+                  <button type="submit" className="h-10 rounded-xl bg-accent px-3 font-semibold text-accent-ink">
+                    {o.pending ? "둘 다 무시" : "지출 지우기"}
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {dup && (
         <div className="mt-3 rounded-xl border border-warn/50 p-3 text-sm">

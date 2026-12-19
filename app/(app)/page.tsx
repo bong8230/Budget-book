@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
-import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethods, listPendingImports, listTransactions } from "@/lib/db/queries";
-import { periodProgress } from "@/lib/period";
+import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethods, listCardSpending, listPendingImports, listTransactions } from "@/lib/db/queries";
+import { billedAmount, upcomingBillings } from "@/lib/billing";
+import { periodLabel, periodProgress } from "@/lib/period";
 import { BudgetGauge } from "@/components/budget-gauge";
 import { TransactionList } from "@/components/transaction-list";
 import { VoiceAdd } from "@/components/voice-add";
@@ -30,6 +31,16 @@ export default async function HomePage() {
   const { income, expense } = sumByType(transactions);
   const recent = toRows(transactions.slice(0, 5), categories ?? [], members, user.id, methods ?? []);
   const pendingCount = pending?.length ?? 0;
+
+  // 결제일을 정해 둔 카드만 다음 카드값을 보여 준다
+  const cards = (methods ?? []).flatMap((m) => (m.billing_day && m.billing_cutoff_day ? [{ id: m.id as string, name: m.name as string, billings: upcomingBillings(today, m.billing_day, m.billing_cutoff_day) }] : []));
+  const periods = cards.flatMap((c) => c.billings);
+  const { data: cardSpending } = cards.length
+    ? await listCardSpending(db, ledger.id, cards.map((c) => c.id), periods.map((b) => b.from).sort()[0], periods.map((b) => b.to).sort().at(-1)!)
+    : { data: null };
+  const cardBills = cards
+    .flatMap((c) => c.billings.map((b) => ({ ...b, id: c.id, name: c.name, amount: billedAmount(cardSpending ?? [], c.id, b) })))
+    .sort((a, b) => a.payOn.localeCompare(b.payOn) || a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-4">
@@ -95,6 +106,30 @@ export default async function HomePage() {
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {cardSpending && (
+        <section className="rounded-2xl border border-line bg-surface p-4">
+          <Link href="/settings/payment-methods" className="flex items-baseline justify-between">
+            <h2 className="font-semibold">카드 결제 예정</h2>
+            <span className="text-xs text-muted">가계부에 적은 금액 기준</span>
+          </Link>
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {cardBills.map((b) => (
+              <li key={`${b.id}-${b.payOn}`} className="flex items-center justify-between gap-3 py-2 last:pb-0">
+                <span className="min-w-0">
+                  <span className="block truncate">
+                    {Number(b.payOn.slice(5, 7))}월 {Number(b.payOn.slice(8))}일 {b.name}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {periodLabel(b)} 사용분{b.open ? " · 쓰는 중" : ""}
+                  </span>
+                </span>
+                <span className="tabular shrink-0 font-semibold">{formatWon(b.amount)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

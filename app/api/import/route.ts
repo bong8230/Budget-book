@@ -95,6 +95,6 @@ export async function POST(request: Request) {
   }
   if (status !== 'pending') return success(status);
   const { count } = await db.from('imports').select('id', { count: 'exact', head: true }).eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('status', 'pending');
-  try { await notifyUsers(device.ledger_id, [device.owner_id], { title: '확인 대기 내역', body: `확인 대기 ${count ?? 1}건`, url: '/inbox' }); } catch { /* Import remains saved even when push delivery fails. */ }
+  try { await notifyUsers(device.ledger_id, [device.owner_id], /취소/.test(body.text) ? { title: '결제 취소 알림', body: '원래 지출을 지울지 확인해 주세요.', url: '/inbox' } : { title: '확인 대기 내역', body: `확인 대기 ${count ?? 1}건`, url: '/inbox' }); } catch { /* Import remains saved even when push delivery fails. */ }
   return success('pending');
 }

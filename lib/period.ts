@@ -42,7 +42,7 @@ export function periodRange(month: string, startDay = 1): Period {
 }
 
 /** "11월 25일 ~ 12월 24일" */
-export function periodLabel({ from, to }: Period): string {
+export function periodLabel({ from, to }: Pick<Period, "from" | "to">): string {
   const label = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
   return `${label(from)} ~ ${label(to)}`;
 }

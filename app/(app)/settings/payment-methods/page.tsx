@@ -39,6 +39,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
                 <span className="block truncate text-xs text-muted">
                   {KIND_LABEL[m.kind]}
                   {m.owner_id ? ` · ${memberName(members, m.owner_id, user.id)}` : " · 공용"}
+                  {m.billing_day ? ` · ${m.billing_day === 31 ? "말일" : `${m.billing_day}일`} 결제` : ""}
                   {m.keywords.length > 0 ? ` · 키워드 ${m.keywords.join(", ")}` : ""}
                 </span>
               </span>
@@ -56,7 +57,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
 
       <section className="rounded-2xl border border-line bg-surface p-4">
         <h2 className="mb-3 font-semibold">{editing ? `‘${editing.name}’ 수정` : "결제수단 추가"}</h2>
-        <PaymentMethodForm key={editing?.id ?? "new"} method={editing} meId={user.id} />
+        <PaymentMethodForm key={editing?.id ?? `new-${methods.length}`} method={editing} meId={user.id} />
       </section>
     </>
   );

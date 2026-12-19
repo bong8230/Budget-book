@@ -152,6 +152,60 @@ test("아이폰에서 끝까지 내리면 숫자판이 결제수단을 덮지 �
   }
 });
 
+test("취소 알림으로 원래 지출을 지우고, 카드 결제일을 정하면 다음 카드값이 보인다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("billing");
+  try {
+    await signIn(context, user, baseURL!);
+    await page.goto("/onboarding");
+    await page.getByRole("textbox").first().fill("카드값");
+    await page.getByRole("button", { name: "만들기" }).click();
+    await page.waitForURL((url) => !url.pathname.includes("onboarding"));
+    const { data: member } = await admin().from("ledger_members").select("ledger_id").eq("user_id", user.id).single();
+    const ledger_id = member!.ledger_id;
+
+    await page.goto("/settings/payment-methods");
+    await page.getByLabel("이름").fill("신한카드");
+    await page.getByLabel("알림 키워드").fill("신한카드");
+    await page.getByLabel("카드 결제일").selectOption({ label: "14일" });
+    await expect(page.getByLabel("이용 기간 마지막 날")).toHaveValue("31");
+    await page.getByRole("button", { name: "추가", exact: true }).click();
+    await expect(page.getByText("14일 결제")).toBeVisible();
+
+    const { data: card } = await admin().from("payment_methods").select("id").eq("ledger_id", ledger_id).eq("name", "신한카드").single();
+    const day = todayUrl.split("day=")[1];
+    const base = { ledger_id, created_by: user.id, type: "expense", occurred_on: day, payment_method_id: card!.id };
+    const added = await admin().from("transactions").insert([
+      { ...base, amount: 30000, title: "장보기", memo: "행복상점", merchant: "행복상점" },
+      { ...base, amount: 4500, title: "커피", memo: "", merchant: null },
+    ]);
+    expect(added.error).toBeNull();
+    await page.goto("/");
+    const bills = page.locator("section", { has: page.getByRole("heading", { name: "카드 결제 예정" }) });
+    await expect(bills.getByRole("listitem").filter({ hasText: "쓰는 중" })).toContainText("34,500원");
+
+    // 취소 알림 (서버가 저장한 모양 그대로)
+    const item = { ledger_id, owner_id: user.id, source: "notification", occurred_on: day, payment_method_id: card!.id };
+    const imported = await admin().from("imports").insert([
+      { ...item, raw_text: "신한카드 승인취소 30,000원 행복상점", dedupe_hash: "c1", amount: 30000, merchant: "행복상점", type: null },
+      { ...item, raw_text: "신한카드 승인 7,700원 가나상점", dedupe_hash: "c2", amount: 7700, merchant: "가나상점", type: "expense" },
+      { ...item, raw_text: "신한카드 승인취소 7,700원 가나상점", dedupe_hash: "c3", amount: 7700, merchant: "가나상점", type: null },
+    ]);
+    expect(imported.error).toBeNull();
+    await page.goto("/inbox");
+    await page.getByRole("button", { name: "지출 지우기" }).click();
+    await expect(page.getByText("원래 지출을 휴지통으로 옮겼어요")).toBeVisible();
+    await page.getByRole("button", { name: "둘 다 무시" }).click();
+    await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+
+    await page.goto("/");
+    await expect(bills.getByRole("listitem").filter({ hasText: "쓰는 중" })).toContainText("4,500원");
+    await page.goto("/settings/trash");
+    await expect(page.getByText("장보기")).toBeVisible();
+  } finally {
+    await deleteTestUser(user);
+  }
+});
+
 test("고른 테마와 디자인이 다시 열어도 유지된다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await page.goto("/settings");

@@ -92,7 +92,7 @@ export const listPendingImports = listImports;
 export async function acceptImport(db: SupabaseClient, id: string, values: Parameters<typeof resolveImport>[3] = {}) { return resolveImport(db, id, 'accept', values); }
 export async function ignoreImport(db: SupabaseClient, id: string) { return resolveImport(db, id, 'ignore'); }
 export async function listDeviceTokens(db: SupabaseClient, ledgerId: string) { return db.from('device_tokens').select('id,ledger_id,name,created_at,last_used_at,revoked_at').eq('ledger_id', ledgerId).order('created_at', { ascending: false }); }
-export type PaymentMethodInput = Pick<PaymentMethod, 'ledger_id' | 'name' | 'kind'> & Partial<Pick<PaymentMethod, 'owner_id' | 'keywords'>>;
+export type PaymentMethodInput = Pick<PaymentMethod, 'ledger_id' | 'name' | 'kind'> & Partial<Pick<PaymentMethod, 'owner_id' | 'keywords' | 'billing_day' | 'billing_cutoff_day'>>;
 export type RuleInput = Pick<Rule, 'ledger_id' | 'keyword'> & { created_by: string } & Partial<Pick<Rule, 'category_id' | 'set_type' | 'payment_method_id' | 'auto_accept'>>;
 export type RecurringInput = Pick<RecurringItem, 'ledger_id' | 'name' | 'type' | 'amount' | 'day_of_month' | 'keyword'> & Partial<Pick<RecurringItem, 'category_id' | 'payment_method_id' | 'active' | 'frequency' | 'start_date' | 'end_date' | 'max_count' | 'auto_create' | 'memo'>>;
 /** 이 가게를 최근에 어떤 지출내역으로 적었는지. 살 때마다 다르면 null */
@@ -130,6 +130,17 @@ export async function generateDueRecurring(db: SupabaseClient, ledgerId: string)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
   const result = await db.rpc('generate_due_recurring', { target_ledger: ledgerId, until_date: today });
   return { ...result, data: result.data as GeneratedRecurring[] | null };
+}
+/** 취소 알림의 원래 결제를 휴지통으로 옮기거나, 아직 등록하지 않은 원래 알림을 함께 무시한다 */
+export async function cancelPayment(db: SupabaseClient, importId: string, target: { transactionId?: string | null; importId?: string | null }) { return db.rpc('cancel_payment', { item_id: importId, target_transaction: target.transactionId ?? null, target_import: target.importId ?? null }); }
+/** 취소 알림과 금액이 같은 지출. 할부는 회차 금액이라 뺀다 */
+export async function listCancelable(db: SupabaseClient, ledgerId: string, amounts: number[], from: string, to: string) {
+  return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').is('installment_plan_id', null)
+    .in('amount', amounts).gte('occurred_on', from).lte('occurred_on', to).order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(200);
+}
+/** 카드들의 기간 지출 (양 끝 포함) */
+export async function listCardSpending(db: SupabaseClient, ledgerId: string, methodIds: string[], from: string, to: string) {
+  return db.from('transactions').select('type,amount,occurred_on,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').in('payment_method_id', methodIds).gte('occurred_on', from).lte('occurred_on', to).limit(1000);
 }
 export async function mergeImport(db: SupabaseClient, importId: string, transactionId: string) { return db.rpc('merge_import', { item_id: importId, target_transaction: transactionId }); }
 export async function listTransactionsRange(db: SupabaseClient, ledgerId: string, fromMonth: string, toMonth: string, startDay = 1) {

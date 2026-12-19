@@ -30,6 +30,7 @@ import {
   listPaymentMethods,
   listRules,
   merchantCategoryHistory,
+  cancelPayment,
   mergeImport,
   rejectJoin,
   renameCategory,
@@ -382,6 +383,18 @@ export async function ignoreImportAction(formData: FormData) {
   redirect("/inbox");
 }
 
+/** 취소 알림: 원래 지출은 휴지통으로, 아직 등록 전이면 두 알림을 함께 무시한다 */
+export async function cancelPaymentAction(formData: FormData) {
+  const importId = requiredId(formData, "importId");
+  const transactionId = optionalId(formData, "transactionId");
+  const originalId = optionalId(formData, "originalId");
+  const { db } = await getAppContext();
+  const { error } = await cancelPayment(db, importId, { transactionId, importId: originalId });
+  if (error) redirect("/inbox?error=cancel");
+  refreshAll();
+  redirect(transactionId ? "/inbox?done=cancel" : "/inbox?done=cancelPending");
+}
+
 /** 이미 입력한 거래와 같은 내역: 새로 만들지 않고 합친다 (배우자 알림 없음) */
 export async function mergeImportAction(formData: FormData) {
   const importId = requiredId(formData, "importId");
@@ -444,8 +457,15 @@ export async function savePaymentMethodAction(_: FormState, formData: FormData):
   const mine = formData.get("mine") === "on";
   if (!name) return { error: "이름을 입력해주세요" };
   if (!KINDS.includes(kind)) return { error: "종류를 골라주세요" };
+  const day = (key: string) => {
+    const value = Number(formData.get(key) || 0);
+    return Number.isInteger(value) && value >= 1 && value <= 31 ? value : null;
+  };
+  const billingDay = kind === "card" ? day("billingDay") : null;
+  const cutoffDay = billingDay ? day("cutoffDay") : null;
+  if (billingDay && !cutoffDay) return { error: "이용 기간 마지막 날을 골라주세요" };
   const ctx = await getAppContext();
-  const values = { name, kind, keywords: keywordsFrom(formData), owner_id: mine ? ctx.user.id : null };
+  const values = { name, kind, keywords: keywordsFrom(formData), owner_id: mine ? ctx.user.id : null, billing_day: billingDay, billing_cutoff_day: cutoffDay };
   const { error } = id
     ? await updatePaymentMethod(ctx.db, id, values)
     : await addPaymentMethod(ctx.db, { ledger_id: ctx.ledger.id, ...values });
