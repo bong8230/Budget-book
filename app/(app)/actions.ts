@@ -5,7 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
 import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
-import { notificationTime } from "@/lib/import/parse";
+import { importTime } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -254,6 +254,15 @@ export async function deleteTransactionAction(formData: FormData) {
   redirect(/^\d{4}-\d{2}-\d{2}$/.test(day) ? dayUrl(day) : "/transactions", RedirectType.replace);
 }
 
+/** 목록에서 밀어서 삭제 (화면 이동 없음) */
+export async function trashRowAction(id: string): Promise<{ ok: boolean }> {
+  if (!UUID.test(id)) return { ok: false };
+  const { db } = await getAppContext();
+  if ((await trashTransaction(db, id)).error) return { ok: false };
+  refreshAll();
+  return { ok: true };
+}
+
 /**
  * AI가 방금 추가한 거래 되돌리기 (화면 이동 없음).
  * 본인이 AI로 추가했고 24시간 안인 거래만 지운다. 배우자 거래나 직접 입력한 거래는 지울 수 없다.
@@ -360,14 +369,14 @@ export async function quickAcceptImportAction(formData: FormData) {
   const ctx = await getAppContext();
   const { data: item } = await ctx.db
     .from("imports")
-    .select("type,amount,occurred_on,merchant,raw_text")
+    .select("type,amount,occurred_on,merchant,raw_text,received_at")
     .eq("id", importId)
     .eq("status", "pending")
-    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string }>();
+    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string; received_at: string }>();
   if (!item || !item.type || item.amount == null || !item.occurred_on) redirect("/inbox?error=accept");
   const { data: created, error } = await acceptImport(ctx.db, importId);
   if (error) redirect("/inbox?error=accept");
-  const time = notificationTime(item.raw_text);
+  const time = importTime(item.raw_text, item.received_at, item.occurred_on);
   if (time) await saveImportDetails(ctx, created, { occurred_time: time });
   notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: item.merchant ?? "" });
   refreshAll();

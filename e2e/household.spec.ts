@@ -27,6 +27,28 @@ async function typeAmount(page: Page, digits: string) {
   for (const ch of digits) await page.getByRole("button", { name: ch, exact: true }).click();
 }
 
+async function swipe(page: Page, x: number, y: number, dx: number, dy = 0) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove", touchPoints: [{ x: x + dx * step / 8, y: y + dy * step / 8 }],
+      });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
+}
+
+async function createSwipeLedger(page: Page) {
+  await page.goto("/onboarding");
+  await page.getByRole("textbox").first().fill("스와이프 테스트");
+  await page.getByRole("button", { name: "만들기" }).click();
+  await page.waitForURL(url => url.pathname !== "/onboarding");
+}
+
 async function sendImport(page: Page, text: string) {
   const res = await page.request.post("/api/import", {
     headers: { Authorization: `Bearer ${token}` },
@@ -426,6 +448,28 @@ test("이미 입력한 거래와 같은 알림은 합치기를 제안한다", as
 
   await page.goto(todayUrl);
   await expect(page.getByRole("link", { name: /12,300원/ })).toHaveCount(1);
+});
+
+test("토스 해외 결제 알림은 환율로 계산한 금액을 채워 등록한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const res = await page.request.post("/api/import", {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      schema_version: 1, event_id: crypto.randomUUID(), message_type: "notification", occurred_at: new Date().toISOString(),
+      source: "viva.republica.toss", source_name: "토스", title: "22 USD 결제", text: "토스뱅크 체크카드 | HAPPY* STORE SUB 잔액 0 USD",
+    },
+  });
+  expect(res.status()).toBe(201);
+  await page.goto("/inbox");
+  const card = page.getByRole("listitem").filter({ hasText: "HAPPY* STORE SUB" });
+  await expect(card).toContainText("22 USD");
+  await expect(card).not.toContainText("날짜 미확인");
+  await expect(card).toContainText("그날 환율로 약");
+  await card.getByRole("link", { name: "수정 후 등록" }).click();
+  await expect(page.getByText(/22 USD를 그날 환율로 바꾼 [\d,]+원/)).toBeVisible();
+  await page.goto("/inbox");
+  await card.getByRole("button", { name: "무시" }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test("카드대금은 이체로 분류돼 지출·예산에서 빠진다", async ({ page, context, baseURL }) => {
@@ -878,6 +922,115 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   page.once("dialog", (d) => d.accept());
   await plan.getByRole("button", { name: "삭제" }).click();
   await expect(plan).toHaveCount(0);
+});
+
+test("달력·목록·리포트에서 본문을 가로로 밀어 달을 바꾼다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("swipemonth");
+  try {
+    await signIn(context, user, baseURL!);
+    await createSwipeLedger(page);
+    const { y, m } = today();
+    const month = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 7);
+    const previous = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+    const width = page.viewportSize()!.width;
+    for (const [path, list] of [["/transactions", false], ["/transactions", true], ["/reports", false]] as const) {
+      const urlFor = (value: string) => `${path}?month=${value}${list ? "&view=list" : ""}`;
+      const isMonth = (value: string) => (url: URL) => url.pathname === path && url.searchParams.get("month") === value
+        && (url.searchParams.get("view") === "list") === list;
+      await page.goto(urlFor(month));
+      const summary = path === "/reports" ? page.getByRole("region", { name: "지출 요약" })
+        : page.locator("main section").filter({ hasText: "수입" }).first();
+      const swipeSummary = async (x: number, dx: number, dy = 0) => {
+        await summary.scrollIntoViewIfNeeded();
+        const box = (await summary.boundingBox())!;
+        await swipe(page, x, box.y + Math.min(30, box.height / 2), dx, dy);
+      };
+      const unchanged = async () => {
+        await expect(page.waitForURL(url => !isMonth(month)(url), { timeout: 600 })).rejects.toThrow(/Timeout/);
+      };
+      // 먼저 정상 이동을 확인한 뒤 같은 화면에서 무시해야 하는 제스처를 검사한다.
+      await swipeSummary(width / 2, 110);
+      await expect(page).toHaveURL(isMonth(previous));
+      await swipeSummary(width / 2, -110);
+      await expect(page).toHaveURL(isMonth(month));
+      if (path === "/reports") {
+        await swipeSummary(width / 2, -110);
+        await unchanged();
+      } else if (!list) {
+        await swipeSummary(22, 100);
+        await unchanged();
+        await swipeSummary(width - 22, -100);
+        await unchanged();
+        await swipeSummary(width / 2, 59);
+        await unchanged();
+        await swipeSummary(width / 2, 75, 140);
+        await unchanged();
+        const box = (await summary.boundingBox())!;
+        await page.mouse.move(width / 2, box.y + 25);
+        await page.mouse.down();
+        await page.mouse.move(width / 2 + 110, box.y + 25, { steps: 8 });
+        await page.mouse.up();
+        await unchanged();
+      }
+    }
+  } finally {
+    await deleteTestUser(user);
+  }
+});
+
+test("내역 줄을 밀어 삭제를 열고 닫거나 휴지통으로 보낸다", async ({ page, context, baseURL }) => {
+  const user = await createTestUser("swiperow");
+  try {
+    await signIn(context, user, baseURL!);
+    await createSwipeLedger(page);
+    const db = admin();
+    const { data: member } = await db.from("ledger_members").select("ledger_id").eq("user_id", user.id).single().throwOnError();
+    const { y, m, d } = today();
+    const day = new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+    const base = { ledger_id: member!.ledger_id, created_by: user.id, type: "expense", occurred_on: day };
+    await db.from("transactions").insert([
+      { ...base, title: "행복 달빛상점", amount: 3500 }, { ...base, title: "가상 별빛상점", amount: 2100 },
+    ]).throwOnError();
+    const listUrl = `/transactions?month=${day.slice(0, 7)}&view=list`;
+    await page.goto(listUrl);
+    const link = page.getByRole("link", { name: /행복 달빛상점/ });
+    const row = page.getByRole("listitem").filter({ has: link });
+    const remove = row.getByRole("button", { name: "삭제", exact: true });
+    const slide = async (dx: number) => {
+      const wrapper = row.locator("[data-swipe-row]");
+      await wrapper.scrollIntoViewIfNeeded();
+      const box = (await wrapper.boundingBox())!;
+      await swipe(page, box.x + box.width / 2, box.y + box.height / 2, dx);
+      await expect(page).toHaveURL(listUrl);
+    };
+    await expect(link).toBeVisible();
+    await expect(remove).toBeHidden();
+    await slide(-110);
+    await expect(remove).toBeVisible();
+    await expect(page.getByRole("button", { name: "삭제", exact: true })).toHaveCount(1);
+    await slide(110);
+    await expect(remove).toBeHidden();
+    await slide(-110);
+    await expect(remove).toBeVisible();
+    await link.tap();
+    await expect(remove).toBeHidden();
+    await expect(page).toHaveURL(listUrl);
+    await slide(-110);
+    await expect(remove).toBeVisible();
+    await page.locator("main section").getByText("수입", { exact: true }).tap();
+    await expect(remove).toBeHidden();
+    await slide(-110);
+    await remove.tap();
+    await expect(link).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /가상 별빛상점/ })).toBeVisible();
+    await expect(page).toHaveURL(listUrl);
+    await page.goto("/settings/trash");
+    const trashed = page.getByRole("listitem").filter({ hasText: "행복 달빛상점" });
+    await expect(trashed.getByRole("button", { name: "복구" })).toBeVisible();
+    await expect(page.getByText("가상 별빛상점")).toHaveCount(0);
+  } finally {
+    await deleteTestUser(user);
+  }
 });
 
 test("삭제한 내역은 휴지통에서 복구하거나 완전히 지울 수 있다", async ({ page, context, baseURL }) => {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { dayUrl } from '@/components/format';
-import { notificationTime, parseNotification } from '@/lib/import/parse';
+import { importTime, parseNotification } from '@/lib/import/parse';
 import { importHash } from '@/lib/import/dedupe';
 import { convertMessage487 } from '@/lib/import/message487';
 import { notifyUsers } from '@/lib/push/notify';
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   if (body.received_at !== undefined && (typeof body.received_at !== 'string' || Number.isNaN(Date.parse(body.received_at)))) return NextResponse.json({ error: 'Invalid received_at' }, { status: 400 });
   if (body.app !== undefined && (typeof body.app !== 'string' || body.app.length > 200)) return NextResponse.json({ error: 'Invalid app' }, { status: 400 });
   const receivedAt = body.received_at ? new Date(body.received_at as string) : new Date();
-  const parsed = parseNotification(body.text, receivedAt);
+  const parsed = parseNotification(body.text, receivedAt, body.received_at !== undefined && body.source !== 'manual');
   if (!/입금|출금|결제|승인|사용|취소/.test(body.text)) return success('skipped');
   const [{ data: methods, error: methodsError }, { data: rules, error: rulesError }, categories, history] = await Promise.all([
     db.from('payment_methods').select('*').eq('ledger_id', device.ledger_id).is('archived_at', null).order('created_at').order('id'),
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   });
   if (insertError) return NextResponse.json({ error: 'Unable to save import' }, { status: 500 });
   if (status === 'accepted') {
-    const time = notificationTime(body.text);
+    const time = importTime(body.text, receivedAt, parsed.occurred_on);
     if (time) {
       const { data: item } = await db.from('imports').select('transaction_id').eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('dedupe_hash', dedupe).maybeSingle();
       if (item?.transaction_id) await db.from('transactions').update({ occurred_time: time }).eq('id', item.transaction_id);

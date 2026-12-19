@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatSigned } from "./format";
+import { SwipeRow } from "./swipe-row";
 
 export type TransactionRow = {
   id: string;
@@ -35,6 +36,7 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
         const category = r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류");
         return (
           <li key={r.id} className={newDay && i > 0 ? "border-t border-line" : ""}>
+            <SwipeRow id={r.id}>
             <Link href={`/transactions/${r.id}`} className="flex items-stretch gap-3 pl-4 active:bg-surface-2">
               <span className="tabular w-8 shrink-0 pt-3 text-center">
                 <span className={newDay ? "" : "sr-only"}>
@@ -63,6 +65,7 @@ export function TransactionList({ items, emptyText = "아직 내역이 없어요
                 </span>
               </span>
             </Link>
+            </SwipeRow>
           </li>
         );
       })}

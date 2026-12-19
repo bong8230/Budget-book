@@ -2,7 +2,13 @@ import type { PaymentMethod, Rule, TransactionType } from '@/lib/db/types';
 const normalize = (s: string) => s.normalize('NFKC').toLocaleLowerCase();
 export function matchPaymentMethod(text: string, methods: PaymentMethod[]): PaymentMethod | null {
   const input = normalize(text);
-  return methods.find(m => !m.archived_at && m.keywords.some(k => k.trim() && input.includes(normalize(k.trim())))) ?? null;
+  const active = methods.filter(m => !m.archived_at);
+  const named = active.filter(m => {
+    // "토스 체크카드" 는 "토스뱅크 체크카드" 에도 맞는다. 한 낱말 이름(이체, 현금)은 다른 뜻일 수 있어 뺀다
+    const words = normalize(m.name).split(/\s+/).filter(Boolean);
+    return words.length > 1 && words.every(w => input.includes(w));
+  });
+  return active.find(m => m.keywords.some(k => k.trim() && input.includes(normalize(k.trim())))) ?? (named.length === 1 ? named[0] : null);
 }
 export function matchRule(text: string, merchant: string | null, rules: Rule[]): Rule | null {
   const input = normalize(`${text} ${merchant ?? ''}`);

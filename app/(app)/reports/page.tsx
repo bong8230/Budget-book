@@ -6,6 +6,7 @@ import { detailKey, detailUrl, type DetailBy } from "@/lib/report/detail";
 import type { Transaction } from "@/lib/db/types";
 import { MonthlyBars } from "@/components/report-charts";
 import { SpendingBreakdown } from "@/components/spending-breakdown";
+import { MonthSwipe } from "@/components/month-swipe";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 
@@ -58,7 +59,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const average = past.length ? Math.round(past.reduce((s, t) => s + t.expense, 0) / past.length) : null;
 
   return (
-    <div className="space-y-4">
+    <MonthSwipe month={month}>
       <MonthSwitcher month={month} startDay={startDay} basePath="/reports" last={thisMonth} />
 
       <section aria-label="지출 요약" className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -112,6 +113,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <h2 className="mb-3 font-semibold">월별 수입·지출</h2>
         <MonthlyBars key={month} data={totals} />
       </section>
-    </div>
+    </MonthSwipe>
   );
 }

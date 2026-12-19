@@ -3,6 +3,7 @@ import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
 import { listCategories, listPaymentMethods, listTransactions, searchTransactions } from "@/lib/db/queries";
 import { countComments } from "@/lib/db/comments";
+import { MonthSwipe } from "@/components/month-swipe";
 import { MonthSwitcher } from "@/components/month-switcher";
 import { SearchButton, SearchForm } from "@/components/transaction-search";
 import { TransactionTable } from "@/components/transaction-table";
@@ -79,7 +80,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   }
 
   return (
-    <div className="space-y-4">
+    <MonthSwipe month={month}>
       <div className="relative flex items-center justify-between gap-1">
         <div className="min-w-0 flex-1">
           <MonthSwitcher month={month} startDay={startDay} basePath="/transactions" query={calendar ? undefined : "view=list"} />
@@ -131,7 +132,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       ) : (
         <TransactionTable items={rows} comments={comments} openDay={rows[0]?.occurredOn ?? null} />
       )}
-    </div>
+    </MonthSwipe>
   );
 }
 

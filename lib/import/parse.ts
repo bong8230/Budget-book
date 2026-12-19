@@ -1,13 +1,18 @@
 import type { TransactionType } from '@/lib/db/types';
+import { FOREIGN_PATTERN } from './foreign';
 export type ParsedImport = { type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null };
-/** Conservative parsing: ambiguous or absent fields stay empty for manual review. */
-export function parseNotification(text: string, receivedAt?: Date): ParsedImport {
+const seoul = (at: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(at).split(' ');
+/**
+ * Conservative parsing: ambiguous or absent fields stay empty for manual review.
+ * live: 결제 직후 온 알림. 원문에 날짜가 아예 없으면 받은 날짜를 쓴다
+ */
+export function parseNotification(text: string, receivedAt?: Date, live = false): ParsedImport {
   const income = /입금/.test(text);
   const expense = /출금|결제|승인|사용/.test(text);
   const type = /취소/.test(text) || income === expense ? null : income ? 'income' : 'expense';
   const candidates = [...text.matchAll(/(?:^|[^\d])([\d,]+)\s*원/g)].filter(m => !/(?:잔액|누적|한도)[가-힣]{0,6}\s*[:：]?\s*$/.test(text.slice(Math.max(0, m.index! - 20), m.index! + 1))).map(m => Number(m[1].replace(/,/g, ''))).filter(n => Number.isSafeInteger(n) && n > 0);
   // Foreign-currency amounts and estimated KRW are not KRW transaction amounts.
-  const foreign = /해외|달러|유로|엔화|위안|\b(?:USD|EUR|JPY|CNY|GBP|AUD|CAD|HKD)\b|[$€¥£]/i.test(text);
+  const foreign = /해외|달러|유로|엔화|\d\s*엔|위안|(?<![A-Za-z])(?:USD|EUR|JPY|CNY|GBP|AUD|CAD|HKD)(?![A-Za-z])|[$€¥£]/i.test(text);
   const amount = !foreign && candidates.length === 1 ? candidates[0] : null;
   const match = text.match(/(?:^|\D)(20\d{2})[.\-/년]\s*(\d{1,2})[.\-/월]\s*(\d{1,2})(?:일|\b)/);
   let occurred_on: string | null = null;
@@ -17,7 +22,9 @@ export function parseNotification(text: string, receivedAt?: Date): ParsedImport
     if (date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) occurred_on = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
   if (!occurred_on && receivedAt && !Number.isNaN(receivedAt.getTime())) {
-    const short = text.match(/(?:^|\D)(\d{1,2})[./-](\d{1,2})(?!\d)/) ?? text.match(/(?:^|\D)(\d{1,2})월\s*(\d{1,2})일/);
+    // "12.10 USD" 의 금액을 12월 10일로 읽지 않는다
+    const dated = text.replace(FOREIGN_PATTERN, ' ');
+    const short = dated.match(/(?:^|\D)(\d{1,2})[./-](\d{1,2})(?!\d)/) ?? dated.match(/(?:^|\D)(\d{1,2})월\s*(\d{1,2})일/);
     if (short) {
       const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric' }).formatToParts(receivedAt);
       let year = Number(parts.find(p => p.type === 'year')?.value);
@@ -26,12 +33,14 @@ export function parseNotification(text: string, receivedAt?: Date): ParsedImport
       else if (receivedMonth === 12 && month === 1) year++;
       const date = new Date(Date.UTC(year, month - 1, day));
       if (date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) occurred_on = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    }
+    } else if (live && !match && !/예정|예약|청구|거절|실패|부족/.test(text)) occurred_on = seoul(receivedAt)[0];
   }
   const tail = text.match(/\d[\d,]*\s*원\s+(?:20\d{2}[./-])?\d{1,2}[./-]\d{1,2}\s+\d{1,2}:\d{2}\s+([^\n]+)$/)?.[1]?.trim();
   const beforeAmount = text.match(/(?:승인|결제|사용)(?:취소)?[ \t]*\n([^\n]{2,60})\n[ \t]*[\d,]+\s*원/)?.[1]?.trim();
   const labeled = text.match(/(?:가맹점|사용처|거래처)명?[ \t]*[:：][ \t]*([^\n\r]{1,100})/)?.[1]?.trim();
-  const candidate = labeled || tail || beforeAmount;
+  // 토스: "토스뱅크 체크카드 | 가게 이름 잔액 0원"
+  const afterCard = text.match(/카드[ \t]*[|｜][ \t]*([^\n\r|｜]{1,100}?)[ \t]*(?=잔액|[\n\r]|$)/)?.[1]?.trim();
+  const candidate = labeled || tail || beforeAmount || afterCard;
   const merchant = candidate && candidate.length <= 100 && !/잔액|누적|승인|취소|결제|출금|입금/.test(candidate) ? candidate : null;
   return { type, amount, occurred_on, merchant };
 }
@@ -46,4 +55,16 @@ export function notificationTime(text: string): string | null {
     times.add(`${String(hour).padStart(2, '0')}:${minute}`);
   }
   return times.size === 1 ? [...times][0] : null;
+}
+/** 원문의 시간. 원문에 시간이 없고 결제한 날 받은 알림이면 받은 시간 */
+export function importTime(text: string, receivedAt: string | Date, occurredOn: string | null): string | null {
+  const time = notificationTime(text);
+  if (time || /\d{1,2}:\d{2}/.test(text)) return time;
+  const [day, received] = seoul(new Date(receivedAt));
+  return day === occurredOn ? received : null;
+}
+/** 대기 중인 알림의 가게와 날짜. 전에 못 읽은 알림도 지금 읽는 방법으로 다시 본다 */
+export function readPending(item: { raw_text: string; received_at: string; source: string; merchant: string | null; occurred_on: string | null }) {
+  const again = parseNotification(item.raw_text, new Date(item.received_at), item.source !== 'manual');
+  return { merchant: item.merchant ?? again.merchant, day: item.occurred_on ?? again.occurred_on };
 }

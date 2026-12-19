@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatWon } from "./format";
 import { ScrollToDay } from "./scroll-to-day";
+import { SwipeRow } from "./swipe-row";
 import type { TransactionRow } from "./transaction-list";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -51,6 +52,7 @@ export function TransactionTable({ items, openDay, openAll = false, scroll = fal
               <ul className="divide-y divide-line border-t border-line">
                 {sorted.map((r) => (
                   <li key={r.id}>
+                    <SwipeRow id={r.id}>
                     <Link
                       href={`/transactions/${r.id}`}
                       className="tabular grid min-h-14 grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-2 text-[15px] active:bg-surface-2"
@@ -69,6 +71,7 @@ export function TransactionTable({ items, openDay, openAll = false, scroll = fal
                         {formatWon(r.amount)}
                       </span>
                     </Link>
+                    </SwipeRow>
                   </li>
                 ))}
                 <li className="flex items-center justify-between px-2 text-sm">

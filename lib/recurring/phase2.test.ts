@@ -9,7 +9,7 @@ describe('phase 2 calculations', () => {
   it('matches earliest rule and excludes archived payment methods', () => {
     const rules = [{id:'b',created_at:'2026-02',keyword:'카페'}, {id:'a',created_at:'2026-01',keyword:'카페'}] as Rule[];
     expect(matchRule('카페 결제',null,rules)?.id).toBe('a');
-    const methods = [{id:'old', keywords:['카드'], archived_at:'x'}, {id:'new',keywords:['카드'],archived_at:null}] as PaymentMethod[];
+    const methods = [{id:'old', name: '', keywords: ['카드'], archived_at:'x'}, {id:'new',name: '', keywords: ['카드'],archived_at:null}] as PaymentMethod[];
     expect(matchPaymentMethod('카드 결제',methods)?.id).toBe('new');
     expect(classifyTransfer('자동이체 카드대금','expense')).toBe('transfer');
   });

@@ -2,7 +2,8 @@ import { entryParts } from "@/lib/report/memo-parts";
 import { PageHeader } from "@/components/page-header";
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
-import { notificationTime } from "@/lib/import/parse";
+import { estimateWon, foreignAmount, foreignLabel } from "@/lib/import/foreign";
+import { importTime, readPending } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listCancelable, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
@@ -57,6 +58,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     }),
   );
 
+  // 해외 결제는 원화 금액을 모르니 그날 환율로 어림해 보여 준다
+  const foreign = new Map(
+    await Promise.all(
+      items
+        .filter((i) => i.amount == null)
+        .map(async (i) => {
+          const paid = foreignAmount(i.raw_text);
+          return [i.id, paid && { label: foreignLabel(paid), won: await estimateWon(paid, readPending(i).day ?? todayIso()) }] as const;
+        }),
+    ),
+  );
+
   return (
     <div className="space-y-4">
       {suggest && cat && (categories ?? []).some((c) => c.id === cat) && (
@@ -92,6 +105,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               key={item.id}
               item={item}
               originals={originals.get(item.id)}
+              foreign={foreign.get(item.id)}
               categoryName={item.category_id ? categoryName.get(item.category_id) : undefined}
               methodName={item.payment_method_id ? methodName.get(item.payment_method_id) : undefined}
             />
@@ -105,9 +119,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 /** 취소 알림이 가리키는 원래 결제. pending 이면 아직 등록하지 않은 알림 */
 type Original = { id: string; pending: boolean; date: string | null; name: string | null; amount: number };
 
-function InboxCard({ item, originals = [], categoryName, methodName }: { item: ImportItem; originals?: Original[]; categoryName?: string; methodName?: string }) {
+function InboxCard({ item, originals = [], foreign, categoryName, methodName }: { item: ImportItem; originals?: Original[]; foreign?: { label: string; won: number | null } | null; categoryName?: string; methodName?: string }) {
   const ready = item.amount != null && item.type != null && item.occurred_on != null;
   const isCancel = isCancellation(item.raw_text);
+  const { merchant, day } = readPending(item);
   const dup = item.duplicate;
   const tags = [item.type === "transfer" ? "이체" : categoryName, methodName].filter(Boolean);
 
@@ -115,13 +130,13 @@ function InboxCard({ item, originals = [], categoryName, methodName }: { item: I
     <li className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-semibold">{item.merchant || "알 수 없는 내역"}</p>
+          <p className="truncate font-semibold">{merchant || "알 수 없는 내역"}</p>
           <p className="text-xs text-muted">
-            {[item.occurred_on ? dayLabel(item.occurred_on) : "날짜 미확인", notificationTime(item.raw_text)].filter(Boolean).join(" ")} · {SOURCE_LABEL[item.source] ?? item.source}
+            {[day ? dayLabel(day) : "날짜 미확인", importTime(item.raw_text, item.received_at, day)].filter(Boolean).join(" ")} · {SOURCE_LABEL[item.source] ?? item.source}
           </p>
         </div>
         <p className={`tabular shrink-0 font-bold ${item.type === "income" ? "text-income" : item.type === "transfer" ? "text-muted" : ""}`}>
-          {item.amount == null ? "금액 미확인" : item.type ? formatSigned(Number(item.amount), item.type) : isCancel ? `취소 ${formatWon(Number(item.amount))}` : "금액 미확인"}
+          {foreign ? foreign.label : item.amount == null ? "금액 미확인" : item.type ? formatSigned(Number(item.amount), item.type) : isCancel ? `취소 ${formatWon(Number(item.amount))}` : "금액 미확인"}
         </p>
       </div>
 
@@ -136,6 +151,11 @@ function InboxCard({ item, originals = [], categoryName, methodName }: { item: I
         </p>
       )}
 
+      {foreign && !isCancel && (
+        <p className="tabular mt-2 text-xs text-muted">
+          {foreign.won ? `그날 환율로 약 ${formatWon(foreign.won)}이에요. ‘수정 후 등록’을 누르면 이 금액이 들어가 있어요.` : "해외 결제예요. ‘수정 후 등록’에서 원화 금액을 넣어주세요."}
+        </p>
+      )}
       {item.type === "transfer" && (
         <p className="mt-2 text-xs text-muted">카드대금·계좌 이동으로 보여서 지출 합계와 예산에서 빠져요.</p>
       )}

@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.from.mockImplementation((table: string) => {
     const data = table === 'device_tokens' ? { id: 'd', owner_id: 'u', ledger_id: 'l' }
-      : table === 'payment_methods' ? [{ id: 'card', keywords: ['예시카드'], archived_at: null }] : [];
+      : table === 'payment_methods' ? [{ id: 'card', name: '', keywords: ['예시카드'], archived_at: null }] : [];
     const query = { data, select: () => query, eq: () => query, is: () => query, order: () => query,
       maybeSingle: () => query, update: mocks.touch };
     mocks.touch.mockReturnValue(query);

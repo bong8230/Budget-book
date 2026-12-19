@@ -7,7 +7,7 @@ export function MonthSwitcher({ month, basePath, query, startDay = 1, last }: { 
   const extra = query ? `&${query}` : "";
   return (
     <div className="flex items-center justify-between">
-      <Link href={`${basePath}?month=${shiftMonth(month, -1)}${extra}`} aria-label="이전 달" className="rounded-full p-2 text-muted active:bg-surface-2">
+      <Link href={`${basePath}?month=${shiftMonth(month, -1)}${extra}`} data-month-step="prev" aria-label="이전 달" className="rounded-full p-2 text-muted active:bg-surface-2">
         <Chevron dir="left" />
       </Link>
       <div className="text-center">
@@ -17,7 +17,7 @@ export function MonthSwitcher({ month, basePath, query, startDay = 1, last }: { 
       {last && month >= last ? (
         <span aria-hidden className="size-9" />
       ) : (
-        <Link href={`${basePath}?month=${shiftMonth(month, 1)}${extra}`} aria-label="다음 달" className="rounded-full p-2 text-muted active:bg-surface-2">
+        <Link href={`${basePath}?month=${shiftMonth(month, 1)}${extra}`} data-month-step="next" aria-label="다음 달" className="rounded-full p-2 text-muted active:bg-surface-2">
           <Chevron dir="right" />
         </Link>
       )}
