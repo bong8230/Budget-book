@@ -18,7 +18,7 @@ export default async function HomePage() {
     listCategories(db, ledger.id),
     getMonthlyBudget(db, ledger.id, `${month}-01`),
     db.from("imports").select("id", { count: "exact", head: true }).eq("ledger_id", ledger.id).eq("status", "pending")
-      .or(`and(owner_id.eq.${user.id},shared_at.is.null),and(owner_id.neq.${user.id},shared_at.not.is.null)`),
+      .or(`and(owner_id.eq.${user.id},or(shared_at.is.null,auto_shared.eq.true)),and(owner_id.neq.${user.id},shared_at.not.is.null)`),
     listPaymentMethods(db, ledger.id),
     getRecurringStatus(db, ledger.id, month, startDay).catch(() => []),
   ]);

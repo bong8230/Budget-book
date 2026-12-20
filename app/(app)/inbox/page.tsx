@@ -24,8 +24,8 @@ const ERRORS: Record<string, string> = {
 };
 const DONE: Record<string, string> = {
   shared: "함께 쓰는 사람에게 등록을 부탁했어요.",
-  unshared: "부탁을 취소했어요. 이제 나만 볼 수 있어요.",
-  returned: "부탁받은 내역을 돌려줬어요.",
+  unshared: "이제 이 내역은 나만 볼 수 있어요.",
+  returned: "내역을 돌려줬어요. 이제 상대만 볼 수 있어요.",
   cancel: "원래 지출을 휴지통으로 옮겼어요. 30일 안에 복구할 수 있어요.",
   cancelPending: "결제 알림과 취소 알림을 함께 정리했어요.",
   merge: "기존 거래와 합쳤어요.",
@@ -43,7 +43,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const pending = (data ?? []) as ImportItem[];
   const mine = pending.filter((item) => item.owner_id === user.id);
   const received = pending.filter((item) => item.owner_id !== user.id && item.shared_at);
-  const items = [...received, ...mine.filter((item) => !item.shared_at), ...mine.filter((item) => item.shared_at)];
+  const items = [...received, ...mine.filter((item) => !item.shared_at || item.auto_shared), ...mine.filter((item) => item.shared_at && !item.auto_shared)];
   const others = members.filter((member) => member.userId !== user.id);
   const recipient = others.length === 1 ? `${others[0].name}님` : "함께 쓰는 사람";
   const categoryName = new Map((categories ?? []).map((c) => [c.id, c.name]));
@@ -86,7 +86,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       )}
       <div>
         <PageHeader title="확인 대기" back="/" />
-        <p className="-mt-2 px-1 text-sm text-muted">내 입출금 알림과 다른 사람이 등록을 부탁한 내역이에요. 내 알림은 부탁하기 전까지 나만 볼 수 있어요.</p>
+        <p className="-mt-2 px-1 text-sm text-muted">내 입출금 알림과 함께 쓰는 사람이 공유한 내역이에요. 내 알림은 부탁하거나 함께 보기로 한 카드만 상대에게 보여요.</p>
       </div>
 
       {error && ERRORS[error] && (
@@ -141,7 +141,7 @@ function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreig
   return (
     <li className="rounded-2xl border border-line bg-surface p-4">
       {item.shared_at && (
-        <p className="mb-2 text-sm font-semibold text-accent">{sender ? `${sender}님이 부탁했어요` : `${recipient}에게 부탁했어요`}</p>
+        <p className="mb-2 text-sm font-semibold text-accent">{item.auto_shared ? (sender ? `${sender}님 카드 알림이에요` : `${recipient}과 함께 보는 카드예요`) : sender ? `${sender}님이 부탁했어요` : `${recipient}에게 부탁했어요`}</p>
       )}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -254,7 +254,7 @@ function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreig
           <input type="hidden" name="importId" value={item.id} />
           {!item.shared_at && <p id={`share-hint-${item.id}`} className="text-xs text-muted">부탁하면 알림 원문도 상대에게 보여요.</p>}
           <button type="submit" aria-describedby={item.shared_at ? undefined : `share-hint-${item.id}`} className="min-h-10 text-sm font-semibold text-accent">
-            {item.shared_at ? "부탁 취소" : `${recipient}에게 부탁`}
+            {item.auto_shared ? "나만 보기" : item.shared_at ? "부탁 취소" : `${recipient}에게 부탁`}
           </button>
         </form>
       )}

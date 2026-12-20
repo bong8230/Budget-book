@@ -6,7 +6,10 @@ export function matchPaymentMethod(text: string, methods: PaymentMethod[]): Paym
   const named = active.filter(m => {
     // "토스 체크카드" 는 "토스뱅크 체크카드" 에도 맞는다. 한 낱말 이름(이체, 현금)은 다른 뜻일 수 있어 뺀다
     const words = normalize(m.name).split(/\s+/).filter(Boolean);
-    return words.length > 1 && words.every(w => input.includes(w));
+    if (words.length < 2) return false;
+    // 알림에는 "삼성 신용카드" 를 "삼성카드" 로만 적기도 한다
+    const brand = words.length === 2 && /^(?:신용|체크)카드$/.test(words[1]) ? `${words[0]}카드` : null;
+    return words.every(w => input.includes(w)) || (!!brand && input.includes(brand));
   });
   return active.find(m => m.keywords.some(k => k.trim() && input.includes(normalize(k.trim())))) ?? (named.length === 1 ? named[0] : null);
 }

@@ -114,3 +114,56 @@ it('refuses cancellations and ledgers with no one else', async () => {
   await signIn(sender);
   await expect(share(other, true)).rejects.toThrow('No one to share with');
 });
+
+async function addCard(owner = sender) {
+  return (await db.query<{ id: string }>("insert into public.payment_methods(ledger_id,name,kind,owner_id) values ($1,'행복 체크카드','card',$2) returning id", [ledger, owner])).rows[0].id;
+}
+async function cardImport(card: string, type: string | null = 'expense', text = '승인 4,500원', owner = sender) {
+  await db.exec('reset role');
+  const id = (await db.query<{ id: string }>(
+    `insert into public.imports(ledger_id,owner_id,source,raw_text,dedupe_hash,amount,occurred_on,type,payment_method_id) values ($1,$2,'sms',$3,$4,4500,'2026-12-02',$5,$6) returning id`,
+    [ledger, owner, text, randomUUID(), type, card])).rows[0].id;
+  await signIn(owner);
+  return id;
+}
+const sharing = (card: string, on: boolean) => db.query('select public.set_import_sharing($1,$2)', [card, on]);
+
+it('shares new payments of a chosen card only, without deposits or cancellations', async () => {
+  const [card, other] = [await addCard(), await addCard()];
+  await sharing(card, true);
+  const ids = [await cardImport(card), await cardImport(card, null), await cardImport(other), await cardImport(card, 'income'), await cardImport(card, null, '승인취소 4,500원')];
+  await signIn(partner);
+  expect(await Promise.all(ids.map(visible))).toEqual([true, true, false, false, false]);
+  expect(await resolve(ids[0], 'accept')).not.toBeNull();
+});
+
+it('keeps the choice personal: the other phone is not affected', async () => {
+  const card = await addCard();
+  await sharing(card, true);
+  const theirs = await cardImport(card, 'expense', '승인 4,500원', partner);
+  await signIn(sender);
+  expect(await visible(theirs)).toBe(false);
+  await signIn(partner);
+  expect((await db.query('select * from public.import_shares')).rows).toEqual([]);
+  await signIn(outsider);
+  await expect(sharing(card, true)).rejects.toThrow('Access denied');
+});
+
+it('applies to waiting items when switched, but leaves returned and asked ones alone', async () => {
+  const card = await addCard();
+  const [returned, waiting] = [await cardImport(card), await cardImport(card)];
+  await sharing(card, true);
+  await signIn(partner);
+  expect(await visible(waiting)).toBe(true);
+  await share(returned, false);
+  await signIn(sender);
+  await sharing(card, true);
+  const asked = await addImport('승인 4,500원', 'expense');
+  await share(asked, true);
+  await signIn(partner);
+  expect(await visible(returned)).toBe(false);
+  await signIn(sender);
+  await sharing(card, false);
+  await signIn(partner);
+  expect([await visible(waiting), await visible(asked)]).toEqual([false, true]);
+});

@@ -651,6 +651,26 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
   await askerPage.goto("/inbox");
   await expect(askerPage.getByText("3,300원")).toHaveCount(0);
+
+  // 카드의 '알림 함께 보기'를 켜면 부탁하지 않아도 보이고, 끄면 다시 앨리스만 본다
+  await askerPage.goto("/settings/payment-methods");
+  const toggle = askerPage.getByRole("switch", { name: "신한카드 알림 함께 보기" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await askerPage.waitForLoadState("networkidle");
+  await sendImport(askerPage, `신한카드 승인 6,600원 ${md} 행복상점`);
+  await page.goto("/inbox");
+  await expect(page.getByRole("listitem").filter({ hasText: "6,600원" })).toContainText("카드 알림");
+  await askerPage.reload();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await askerPage.waitForLoadState("networkidle");
+  await page.goto("/inbox");
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+  await askerPage.goto("/inbox");
+  await askerPage.getByRole("listitem").filter({ hasText: "6,600원" }).getByRole("button", { name: "무시" }).click();
+  await expect(askerPage.getByText("6,600원")).toHaveCount(0);
   await asker.close();
 
   // 초대 링크는 한 번만 쓸 수 있다

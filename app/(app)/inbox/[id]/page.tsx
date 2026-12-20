@@ -31,7 +31,7 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
   return (
     <>
       <PageHeader title="수정 후 등록" back="/inbox" />
-      {item.owner_id !== user.id && <p className="mb-2 text-sm font-semibold text-accent">{memberName(members, item.owner_id, user.id)}님이 부탁했어요</p>}
+      {item.owner_id !== user.id && <p className="mb-2 text-sm font-semibold text-accent">{memberName(members, item.owner_id, user.id)}{item.auto_shared ? "님 카드 알림이에요" : "님이 부탁했어요"}</p>}
       <p className="mb-3 rounded-xl border border-line bg-surface p-3 text-xs break-all whitespace-pre-wrap text-muted">{item.raw_text}</p>
       {foreign && (
         <p className="tabular mb-3 px-1 text-sm text-muted">

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), touch: vi.fn(), notify: vi.fn() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), touch: vi.fn(), notify: vi.fn(), autoShared: false }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/db/queries', () => ({
   listCategories: async () => ({ data: [] }), merchantCategoryHistory: async () => new Map(),
@@ -23,8 +23,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.from.mockImplementation((table: string) => {
     const data = table === 'device_tokens' ? { id: 'd', owner_id: 'u', ledger_id: 'l' }
+      : table === 'imports' ? { auto_shared: mocks.autoShared }
+      : table === 'ledger_members' ? [{ user_id: 'u', display_name: '홍길동' }, { user_id: 'p', display_name: '짝' }]
       : table === 'payment_methods' ? [{ id: 'card', name: '', keywords: ['예시카드'], archived_at: null }] : [];
-    const query = { data, select: () => query, eq: () => query, is: () => query, order: () => query,
+    const query = { data, select: () => query, eq: () => query, is: () => query, or: () => query, order: () => query,
       maybeSingle: () => query, update: mocks.touch };
     mocks.touch.mockReturnValue(query);
     return query;
@@ -63,4 +65,14 @@ it('confirms skipped events and preserves the legacy response', async () => {
 it('bounds the streamed body and rejects oversized text', async () => {
   expect((await post({ ...event, text: '가'.repeat(10001) })).status).toBe(400);
   expect((await post({ ...event, images: [{ data_base64: 'x'.repeat(2 * 1024 * 1024) }] })).status).toBe(413);
+});
+
+it('tells the other member only when the card is shared', async () => {
+  await post(event);
+  expect(mocks.notify.mock.calls.map(call => call[1])).toEqual([['u']]);
+  mocks.notify.mockClear();
+  mocks.autoShared = true;
+  await post(event);
+  mocks.autoShared = false;
+  expect(mocks.notify.mock.calls.find(call => call[1][0] === 'p')?.slice(1)).toEqual([['p'], { title: '홍길동님 카드로 결제했어요', body: '3,000원 · 행복 약국', url: '/inbox' }]);
 });

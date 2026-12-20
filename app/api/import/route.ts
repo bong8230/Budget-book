@@ -94,7 +94,15 @@ export async function POST(request: Request) {
     try { await notifyUsers(device.ledger_id, others, { title: `${name}님이 내역을 입력했어요`, body: `${parsed.amount?.toLocaleString('ko-KR') ?? ''}원${parsed.merchant ? ` · ${parsed.merchant}` : ''}`, url: parsed.occurred_on ? dayUrl(parsed.occurred_on) : '/transactions' }); } catch { /* Import remains saved even when push delivery fails. */ }
   }
   if (status !== 'pending') return success(status);
-  const { count } = await db.from('imports').select('id', { count: 'exact', head: true }).eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('status', 'pending').is('shared_at', null);
+  const { count } = await db.from('imports').select('id', { count: 'exact', head: true }).eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('status', 'pending').or('shared_at.is.null,auto_shared.eq.true');
+  // 함께 보기로 한 카드면 상대에게도 알린다
+  const { data: saved } = await db.from('imports').select('auto_shared').eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id).eq('dedupe_hash', dedupe).maybeSingle();
+  if (saved?.auto_shared) {
+    const { data: members } = await db.from('ledger_members').select('user_id,display_name').eq('ledger_id', device.ledger_id);
+    const name = members?.find(m => m.user_id === device.owner_id)?.display_name ?? '가족';
+    const summary = [parsed.amount != null && `${parsed.amount.toLocaleString('ko-KR')}원`, parsed.merchant].filter(Boolean).join(' · ');
+    try { await notifyUsers(device.ledger_id, (members ?? []).filter(m => m.user_id !== device.owner_id).map(m => m.user_id), { title: `${name}님 카드로 결제했어요`, body: summary || '확인 대기에서 내역을 확인해 주세요.', url: '/inbox' }); } catch { /* Import remains saved even when push delivery fails. */ }
+  }
   try { await notifyUsers(device.ledger_id, [device.owner_id], /취소/.test(body.text) ? { title: '결제 취소 알림', body: '원래 지출을 지울지 확인해 주세요.', url: '/inbox' } : { title: '확인 대기 내역', body: `확인 대기 ${count ?? 1}건`, url: '/inbox' }); } catch { /* Import remains saved even when push delivery fails. */ }
   return success('pending');
 }

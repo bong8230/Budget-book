@@ -98,6 +98,12 @@ export async function listImports(db: SupabaseClient, ledgerId: string) {
 /** 등록을 부탁하거나(true) 거두고 돌려준다(false). 알림을 받은 사람의 id 를 돌려준다 */
 export async function shareImport(db: SupabaseClient, id: string, share: boolean) { return db.rpc('share_import', { item_id: id, share }); }
 export async function resolveImport(db: SupabaseClient, id: string, action: 'accept' | 'ignore', values: { type?: TransactionType; amount?: number; date?: string; categoryId?: string; paymentMethodId?: string; merchant?: string; memo?: string } = {}) { return db.rpc('resolve_import', { item_id: id, action, item_type: values.type ?? null, item_amount: values.amount ?? null, item_date: values.date ?? null, item_category: values.categoryId ?? null, item_payment_method: values.paymentMethodId ?? null, item_merchant: values.merchant ?? null, item_memo: values.memo ?? '' }); }
+/** 내 폰에 온 알림을 함께 보기로 한 결제수단 */
+export async function listImportShares(db: SupabaseClient, userId: string): Promise<Set<string>> {
+  const { data } = await db.from('import_shares').select('payment_method_id').eq('owner_id', userId);
+  return new Set((data ?? []).map((row) => row.payment_method_id as string));
+}
+export async function setImportSharing(db: SupabaseClient, methodId: string, share: boolean) { return db.rpc('set_import_sharing', { method_id: methodId, share }); }
 export const createTransaction = addTransaction;
 export const getMonthlyBudget = getBudget;
 export const setMonthlyBudget = setBudget;

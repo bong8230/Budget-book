@@ -35,6 +35,7 @@ import {
   rejectJoin,
   renameCategory,
   setDisplayName,
+  setImportSharing,
   setMonthlyBudget,
   shareImport,
   updatePaymentMethod,
@@ -522,6 +523,15 @@ export async function savePaymentMethodAction(_: FormState, formData: FormData):
   // 추가는 같은 화면에 머문다 (같은 주소로 redirect 하면 저장 중 상태가 멈추는 경우가 있다). 수정은 ?edit= 에서 목록으로
   if (id) return { go: "/settings/payment-methods" };
   return undefined;
+}
+
+/** 내 폰에 온 이 카드의 결제 알림을 함께 쓰는 사람과 같이 볼지 켜고 끈다 */
+export async function toggleImportSharingAction(formData: FormData) {
+  const id = requiredId(formData, "id");
+  const { db } = await getAppContext();
+  const { error } = await setImportSharing(db, id, formData.get("share") === "on");
+  if (error) redirect("/settings/payment-methods?error=share");
+  refreshAll();
 }
 
 export async function archivePaymentMethodAction(formData: FormData) {

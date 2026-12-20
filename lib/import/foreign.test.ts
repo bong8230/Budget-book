@@ -48,6 +48,11 @@ it('matches a payment method by every word of its name', () => {
   const methods = [method('1', '이체'), method('2', '토스 체크카드'), method('3', '신한 신용카드')];
   expect(matchPaymentMethod(toss, methods)?.id).toBe('2');
   expect(matchPaymentMethod('이체 결제', methods)).toBeNull();
+  // 카드사 이름만 적힌 알림. 같은 카드사 카드가 둘이면 고르지 않는다
+  const samsung = [method('4', '삼성 신용카드')];
+  expect(matchPaymentMethod('삼성카드 승인 4,500원', samsung)?.id).toBe('4');
+  expect(matchPaymentMethod('삼성카드 승인 4,500원', [...samsung, method('5', '삼성 체크카드')])).toBeNull();
+  expect(matchPaymentMethod('신한 체크카드 승인 4,500원', methods)).toBeNull();
 });
 
 it('reads the payment, not the cashback, from a Toss notice', () => {
