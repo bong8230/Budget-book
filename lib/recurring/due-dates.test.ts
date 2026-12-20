@@ -19,4 +19,11 @@ describe('recurring due dates', () => {
     expect(statuses.map(r => r.dueDate)).toEqual(['2024-01-01','2024-01-08','2024-01-15','2024-01-22','2024-01-29']);
     expect(statuses.map(r => r.matchedTransactionId)).toEqual([null,'tx',null,null,null]);
   });
+  it('drops deleted occurrences and follows moved ones', () => {
+    const week = item({ id:'weekly', active:true, frequency:'weekly', start_date:'2024-01-01', keyword:'구독', amount:100, type:'expense' });
+    const moved = { id:'moved', occurred_on:'2024-01-09', type:'expense', amount:100, recurring_item_id:'weekly' } as Transaction;
+    const skips = [{ recurring_item_id:'weekly', occurred_on:'2024-01-08', moved_transaction:'moved' }, { recurring_item_id:'weekly', occurred_on:'2024-01-15', moved_transaction:null }];
+    const statuses = recurringStatus([week], [moved], '2024-01', 1, skips);
+    expect(statuses.map(r => [r.dueDate, r.matchedOn])).toEqual([['2024-01-01',null],['2024-01-08','2024-01-09'],['2024-01-22',null],['2024-01-29',null]]);
+  });
 });

@@ -492,7 +492,7 @@ test("고정지출을 등록하면 홈에 '이번 달 나갈 돈'으로 보인�
   await page.getByLabel("이름").fill("넷플릭스");
   await page.getByLabel("금액").fill("17000");
   await page.getByLabel("시작일").fill(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-28`);
-  await page.getByLabel("날짜가 되면 내역에 자동으로 등록").uncheck();
+  await page.getByLabel("내역에 자동으로 등록").uncheck();
   const reloaded = page.waitForEvent("load"); // 저장하면 화면을 새로 연다
   await page.getByRole("button", { name: "추가", exact: true }).click();
   await reloaded;
@@ -860,7 +860,7 @@ test("같은 결제가 문자와 앱 알림으로 오면 하나로 합친다", a
   expect(((await res.json()) as { status: string }).status).toBe("duplicate");
 });
 
-test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동 등록된다", async ({ page, context, baseURL }) => {
+test("할부는 매달 나눠 들어가고, 반복은 지난 회차와 앞으로 3개월 치가 등록된다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   // 30만 원 3개월 할부
   await page.goto("/transactions/new");
@@ -889,8 +889,18 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page).toHaveURL(/\/recurring/);
   await expect(page.getByRole("link", { name: "E2E주간커피" }).first()).toBeVisible();
-  const res = await page.request.get("/api/export?format=csv");
-  expect((await res.text()).split("\n").filter((line) => line.includes("E2E주간커피"))).toHaveLength(3);
+  const now = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const coffee = async () => {
+    const csv = await (await page.request.get("/api/export?format=csv")).text();
+    const dates = csv.split("\n").filter((line) => line.includes("E2E주간커피")).map((line) => line.match(/\d{4}-\d{2}-\d{2}/)![0]);
+    return { past: dates.filter((day) => day <= now).length, future: dates.filter((day) => day > now).length };
+  };
+  const made = await coffee();
+  expect(made.past).toBe(3);
+  expect(made.future).toBeGreaterThanOrEqual(12); // 앞으로 3개월 치
+  const nextWeek = new Date(Date.now() + 9 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10);
+  await page.goto(`/transactions?day=${nextWeek}`);
+  await expect(page.getByRole("link", { name: /예정.*E2E주간커피/ }).first()).toBeVisible();
 
   // 시작일을 더 앞으로 고쳐도 지난 내역은 새로 생기지 않는다
   const earlier = new Date(Date.now() + 9 * 3600_000 - 24 * 86400_000).toISOString().slice(0, 10);
@@ -900,8 +910,7 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   const edited = page.waitForEvent("load"); // 저장하면 화면을 새로 연다
   await page.getByRole("button", { name: "수정 저장" }).click();
   await edited;
-  const after = await page.request.get("/api/export?format=csv");
-  expect((await after.text()).split("\n").filter((line) => line.includes("E2E주간커피"))).toHaveLength(3);
+  expect((await coffee()).past).toBe(3);
 
   // 등록된 반복을 누르면 수정 화면이 열리고, 목록에서 바로 지울 수 있다
   await page.goto("/recurring");
@@ -912,6 +921,7 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차까지 자동
   page.once("dialog", (d) => d.accept());
   await repeat.getByRole("button", { name: "삭제" }).click();
   await expect(repeat).toHaveCount(0);
+  expect(await coffee()).toEqual({ past: 3, future: 0 }); // 앞으로 나갈 내역만 함께 지워진다
 
   // 이미 저장한 지출을 골라 반복으로 등록한다. 같은 내역이 또 생기지 않게 다음 결제일부터 시작한다
   await page.getByRole("link", { name: "지출 내역에서 고르기" }).click();

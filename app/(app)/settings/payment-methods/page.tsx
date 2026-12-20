@@ -2,6 +2,7 @@ import { getAppContext, memberName } from "@/app/_lib/context";
 import { listPaymentMethods } from "@/lib/db/queries";
 import type { PaymentMethod } from "@/lib/db/types";
 import { PageHeader } from "@/components/page-header";
+import { todayIso } from "@/components/format";
 import { ConfirmButton } from "@/components/form-bits";
 import { archivePaymentMethodAction } from "../../actions";
 import { PaymentMethodForm } from "./payment-method-form";
@@ -16,7 +17,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
   const { db, user, ledger, members } = await getAppContext();
   const [{ data }, { count: empty }] = await Promise.all([
     listPaymentMethods(db, ledger.id),
-    db.from("transactions").select("id", { count: "exact", head: true }).eq("ledger_id", ledger.id).eq("type", "expense").is("payment_method_id", null),
+    db.from("transactions").select("id", { count: "exact", head: true }).eq("ledger_id", ledger.id).eq("type", "expense").is("payment_method_id", null).lte("occurred_on", todayIso()),
   ]);
   const methods = ((data ?? []) as PaymentMethod[]).filter((m) => !m.archived_at);
   const editing = methods.find((m) => m.id === edit);

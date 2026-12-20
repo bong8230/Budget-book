@@ -13,6 +13,7 @@ import { RecurringForm } from "./recurring-form";
 export const metadata = { title: "반복·할부 · 우리집 가계부" };
 
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+const DELETE_RECURRING = "반복을 지울까요? 오늘까지의 내역은 남고, 앞으로 미리 등록된 내역은 함께 지워져요.";
 
 function scheduleLabel(item: RecurringItem) {
   const start = new Date(`${item.start_date}T00:00:00Z`);
@@ -76,8 +77,9 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
   const items = (all ?? []) as RecurringItem[];
   const editing = items.find((i) => i.id === edit);
   const sorted = [...statuses].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const remaining = sorted.filter((s) => !s.matchedTransactionId && s.item.type !== "income");
-  const remainingTotal = remaining.reduce((s, r) => s + Number(r.item.amount), 0);
+  const expenses = sorted.filter((s) => s.item.type === "expense");
+  const remaining = expenses.filter((s) => !s.matchedTransactionId || (s.matchedOn && s.matchedOn > today));
+  const total = (rows: RecurringStatus[]) => rows.reduce((sum, r) => sum + Number(r.matchedAmount ?? r.item.amount), 0);
 
   // 수정은 따로 된 화면으로 보여 준다. 목록 아래 폼만 바뀌면 누른 반응이 보이지 않는다
   if (editing) {
@@ -86,7 +88,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         <PageHeader title={`‘${editing.name}’ 수정`} back="/recurring">
           <form action={deleteRecurringAction}>
             <input type="hidden" name="id" value={editing.id} />
-            <ConfirmButton message={`‘${editing.name}’ 반복을 지울까요? 이미 입력한 거래는 남아요.`}>삭제</ConfirmButton>
+            <ConfirmButton message={DELETE_RECURRING}>삭제</ConfirmButton>
           </form>
         </PageHeader>
         <section className="rounded-2xl border border-line bg-surface p-4">
@@ -109,8 +111,9 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
       <section className="mb-6 rounded-2xl border border-line bg-surface p-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">{monthLabel(month)}</h2>
-          <p className="tabular text-sm">
-            남은 {remaining.length}건 · <b>{formatWon(remainingTotal)}</b>
+          <p className="tabular text-right text-sm">
+            고정지출 <b>{formatWon(total(expenses))}</b>
+            <span className="block text-muted">남은 {remaining.length}건 · {formatWon(total(remaining))}</span>
           </p>
         </div>
         {sorted.length === 0 ? (
@@ -118,8 +121,11 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
         ) : (
           <ul className="mt-3 divide-y divide-line">
             {sorted.map((s) => {
-              const done = Boolean(s.matchedTransactionId);
-              const overdue = !done && s.dueDate < today;
+              const planned = s.matchedOn && s.matchedOn > today;
+              const done = Boolean(s.matchedTransactionId) && !planned;
+              const overdue = !s.matchedTransactionId && s.dueDate < today;
+              const date = s.matchedOn ?? s.dueDate;
+              const day = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
               return (
                 <li key={`${s.item.id}-${s.dueDate}`} className="flex items-center gap-3 py-2.5">
                   <span
@@ -137,11 +143,11 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                       </span>
                     </Link>
                     <span className={`block text-xs ${overdue ? "text-expense" : "text-muted"}`}>
-                      {scheduleLabel(s.item)} · {done ? "처리됨" : overdue ? "예정일 지남" : `${Number(s.dueDate.slice(5, 7))}/${Number(s.dueDate.slice(8))} ${s.item.auto_create ? "자동 등록" : "예정"}`}
+                      {scheduleLabel(s.item)} · {planned ? `${day} 예정 · 미리 등록됨` : done ? "처리됨" : overdue ? "예정일 지남" : `${day} ${s.item.auto_create ? "자동 등록" : "예정"}`}
                     </span>
                   </span>
-                  <span className="tabular text-sm">{formatWon(Number(s.item.amount))}</span>
-                  {!done && !s.item.auto_create && (
+                  <span className="tabular text-sm">{formatWon(Number(s.matchedAmount ?? s.item.amount))}</span>
+                  {!s.matchedTransactionId && !s.item.auto_create && (
                     <Link
                       href={`/transactions/new?recurring=${s.item.id}&date=${s.dueDate < today ? today : s.dueDate}`}
                       className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold"
@@ -154,7 +160,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
             })}
           </ul>
         )}
-        <p className="mt-3 text-xs text-muted">자동 등록 항목은 날짜가 되면 내역에 들어가요. 수동 항목은 이름(키워드)이 같고 금액이 ±10% 안인 거래가 있으면 처리됨으로 바뀌어요.</p>
+        <p className="mt-3 text-xs text-muted">자동 등록 항목은 설정한 개월 수만큼 내역에 미리 들어가요. 미래 날짜의 내역은 예정으로 표시하고, 해당 날짜부터 처리됨으로 표시해요. 수동 항목은 키워드가 맞고 금액 차이가 10% 이내인 거래와 연결해요.</p>
       </section>
 
       {items.length > 0 && (
@@ -174,7 +180,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                 </Link>
                 <form action={deleteRecurringAction}>
                   <input type="hidden" name="id" value={item.id} />
-                  <ConfirmButton message={`‘${item.name}’ 반복을 지울까요? 이미 입력한 거래는 남아요.`}>삭제</ConfirmButton>
+                  <ConfirmButton message={DELETE_RECURRING}>삭제</ConfirmButton>
                 </form>
               </li>
             ))}

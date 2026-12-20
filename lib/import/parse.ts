@@ -40,7 +40,9 @@ export function parseNotification(text: string, receivedAt?: Date, live = false)
   const labeled = text.match(/(?:가맹점|사용처|거래처)명?[ \t]*[:：][ \t]*([^\n\r]{1,100})/)?.[1]?.trim();
   // 토스: "토스뱅크 체크카드 | 가게 이름 잔액 0원"
   const afterCard = text.match(/카드[ \t]*[|｜][ \t]*([^\n\r|｜]{1,100}?)[ \t]*(?=잔액|[\n\r]|$)/)?.[1]?.trim();
-  const candidate = labeled || tail || beforeAmount || afterCard;
+  // 은행: "입금 356원, 잔액 325,048원,결산이자. (주)은행이름"
+  const afterBalance = text.match(/잔액[ \t]*[:：]?[ \t]*[\d,]+[ \t]*원[ \t]*,[ \t]*([^\n\r.,]{1,40}?)[ \t]*(?:\.|[\n\r]|$)/)?.[1]?.trim();
+  const candidate = labeled || tail || beforeAmount || afterCard || afterBalance;
   const merchant = candidate && candidate.length <= 100 && !/잔액|누적|승인|취소|결제|출금|입금/.test(candidate) ? candidate : null;
   return { type, amount, occurred_on, merchant };
 }

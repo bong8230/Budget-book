@@ -20,6 +20,7 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
   const [type, setType] = useState<string>(values?.type ?? "expense");
   const [amount, setAmount] = useState(values?.amount ? fmt.format(Number(values.amount)) : "");
   const [endMode, setEndMode] = useState(values?.end_date ? "date" : values?.max_count ? "count" : "none");
+  const [auto, setAuto] = useState(item ? item.auto_create : true);
   const visible = type === "transfer" ? [] : categories.filter((c) => c.type === type);
 
   return (
@@ -77,9 +78,21 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
         </Field>
       )}
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="autoCreate" defaultChecked={item ? item.auto_create : true} className="size-4 accent-[var(--accent)]" />
-        날짜가 되면 내역에 자동으로 등록
+        <input type="checkbox" name="autoCreate" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+        내역에 자동으로 등록
       </label>
+      {auto && (
+        <Field label="미리 등록" htmlFor="rc-ahead" hint="고른 기간만큼 내역에 미리 넣고, 달마다 이어서 채워요. 여기서 금액을 고치면 앞으로 나갈 내역도 바뀌어요.">
+          <select id="rc-ahead" name="aheadMonths" defaultValue={values?.ahead_months ?? 3} className={inputClass}>
+            <option value={0}>안 함 (그날 등록)</option>
+            {[1, 2, 3, 6, 12].map((m) => (
+              <option key={m} value={m}>
+                {m}개월 치
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <p className="text-xs text-muted">시작일이 지난 날짜여도 오늘부터 등록해요. 횟수는 시작일부터 세요.</p>
       <Field label="종류" htmlFor="rc-type">
         <select id="rc-type" name="type" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>

@@ -5,7 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { notifyLedger } from "@/lib/push/notify";
 import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
-import { importTime } from "@/lib/import/parse";
+import { importTime, readPending } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -172,9 +172,10 @@ async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Pr
     auto_create: true,
   });
   if (error) return { error: "저장하지 못했어요. 다시 시도해주세요" };
-  // 시작일이 오늘 이전이면 지난 회차를 바로 만든다
+  // 시작일이 오늘 이전이면 지난 회차를, 그 뒤로는 3개월 치를 바로 만든다
   const { data: created } = await generateDueRecurring(ctx.db, ctx.ledger.id);
-  if (created && created.length > 0) notifyAdded(ctx, v);
+  // 시작일이 나중이면 그날 자동 등록 알림이 간다
+  if (created?.some((t) => t.occurred_on <= todayIso())) notifyAdded(ctx, v);
   refreshAll();
   redirect("/recurring?saved=repeat");
 }
@@ -368,16 +369,17 @@ export async function quickAcceptImportAction(formData: FormData) {
   const ctx = await getAppContext();
   const { data: item } = await ctx.db
     .from("imports")
-    .select("type,amount,occurred_on,merchant,raw_text,received_at")
+    .select("type,amount,occurred_on,merchant,raw_text,received_at,source")
     .eq("id", importId)
     .eq("status", "pending")
-    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string; received_at: string }>();
+    .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string; received_at: string; source: string }>();
   if (!item || !item.type || item.amount == null || !item.occurred_on) redirect("/inbox?error=accept");
-  const { data: created, error } = await acceptImport(ctx.db, importId);
+  const { merchant } = readPending(item);
+  const { data: created, error } = await acceptImport(ctx.db, importId, { merchant: merchant ?? undefined });
   if (error) redirect("/inbox?error=accept");
   const time = importTime(item.raw_text, item.received_at, item.occurred_on);
   if (time) await saveImportDetails(ctx, created, { occurred_time: time });
-  notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: item.merchant ?? "" });
+  notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: merchant ?? "" });
   refreshAll();
   redirect("/inbox");
 }
@@ -603,6 +605,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   const endDate = endMode === "date" ? String(formData.get("endDate") ?? "") : null;
   const maxCount = endMode === "count" ? Number(formData.get("maxCount")) : null;
   const autoCreate = formData.get("autoCreate") === "on";
+  const ahead = Number(formData.get("aheadMonths") ?? 3);
   if (!name) return { error: "이름을 입력해주세요" };
   if (!TYPES.includes(type)) return { error: "종류를 골라주세요" };
   if (!amount) return { error: "금액을 입력해주세요" };
@@ -610,6 +613,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   if (!isRealDate(startDate)) return { error: "시작일을 확인해주세요" };
   if (endDate !== null && (!isRealDate(endDate) || endDate < startDate)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
   if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
+  if (!Number.isInteger(ahead) || ahead < 0 || ahead > 12) return { error: "미리 등록할 기간을 골라주세요" };
 
   const ctx = await getAppContext();
   const values = {
@@ -629,10 +633,12 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
     end_date: endDate,
     max_count: maxCount,
     auto_create: autoCreate,
+    ahead_months: ahead,
   };
   const { error } = id ? await updateRecurring(ctx.db, id, values) : await addRecurring(ctx.db, { ledger_id: ctx.ledger.id, ...values });
   if (error) return { error: "저장하지 못했어요" };
-  if (autoCreate) await generateDueRecurring(ctx.db, ctx.ledger.id);
+  const generated = autoCreate ? await generateDueRecurring(ctx.db, ctx.ledger.id) : null;
+  if (generated?.error) return { error: "반복은 저장했지만 내역을 미리 만들지 못했어요. 한 번 더 저장해주세요" };
   refreshAll();
   return { go: "/recurring" };
 }

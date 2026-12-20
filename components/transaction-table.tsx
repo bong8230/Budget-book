@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatWon } from "./format";
+import { formatWon, todayIso } from "./format";
 import { ScrollToDay } from "./scroll-to-day";
 import { SwipeRow } from "./swipe-row";
 import type { TransactionRow } from "./transaction-list";
@@ -14,7 +14,8 @@ function dateLabel(day: string, year: string): string {
 
 /** 한 달 목록: 날짜마다 합계를 보여 주고 openDay 만 펼친다. 나머지는 누르면 펼쳐진다 */
 export function TransactionTable({ items, openDay, openAll = false, scroll = false, comments }: { items: TransactionRow[]; comments?: Map<string, number>; openDay?: string | null; openAll?: boolean; scroll?: boolean }) {
-  const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Seoul" }).format(new Date());
+  const today = todayIso();
+  const year = today.slice(0, 4);
   const days = new Map<string, TransactionRow[]>();
   if (openDay) days.set(openDay, []); // 내역이 없는 날을 골라도 자리를 보여 준다
   for (const item of items) {
@@ -60,7 +61,10 @@ export function TransactionTable({ items, openDay, openAll = false, scroll = fal
                       {/* 칸의 자리는 늘 같다: 시간, 이름(아래에 카테고리와 결제수단), 금액 */}
                       <span className="text-sm text-muted">{r.time}</span>
                       <span className="min-w-0">
-                        <span className="block truncate">{r.title || "내역"}{r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}</span>
+                        <span className="flex items-baseline gap-1.5">
+                          {day > today && <span className="shrink-0 text-xs font-semibold text-muted">예정</span>}
+                          <span className="truncate">{r.title || "내역"}{r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}</span>
+                        </span>
                         <span className="block truncate text-xs text-muted">
                           {[r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류"), r.paymentMethodName ?? r.payment].filter(Boolean).join(" · ")}
                           {comments?.has(r.id) && <span className="ml-1.5 font-semibold text-accent">댓글 {comments.get(r.id)}</span>}

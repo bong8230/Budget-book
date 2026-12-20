@@ -39,12 +39,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   if (error) throw error;
   const transactions = txs ?? [];
   const { income, expense } = sumByType(transactions);
+  const futureExpense = sumByType(transactions.filter((t) => t.occurred_on > today)).expense;
+  const futureNote = futureExpense > 0 && <small className="block text-xs font-normal text-muted">아직 나가지 않은 {formatWon(futureExpense)} 포함</small>;
   const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? []);
   if (query) {
     return (
       <div className="space-y-4">
         <SearchForm query={query} />
-        <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}</p>
+        <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}{futureNote}</p>
         {rows.length ? <TransactionTable key={query} items={rows} comments={comments} openAll /> : (
           <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">검색 결과가 없어요</p>
         )}
@@ -67,7 +69,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div key={pickedDay} className="page-enter">
         <div className="relative">
           <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
-            <span className="tabular text-sm font-semibold">{formatWon(expense)}</span>
+            <span className="tabular text-right text-sm font-semibold">{formatWon(expense)}{futureNote}</span>
             <SearchButton />
           </PageHeader>
         </div>
@@ -102,6 +104,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <p className="text-xs text-muted">합계</p>
           <p className={`mt-0.5 font-semibold ${income - expense < 0 ? "text-expense" : ""}`}>{formatWon(income - expense)}</p>
         </div>
+        {futureExpense > 0 && <div className="col-span-3 mt-2">{futureNote}</div>}
       </section>
 
       {top.length > 0 && (

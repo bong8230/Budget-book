@@ -27,17 +27,22 @@ export function dueDates(item: RecurringItem, from: string, to: string): string[
   }
   return dates;
 }
-export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string, startDay = 1): RecurringStatus[] {
+export type SkippedDate = { recurring_item_id: string; occurred_on: string; moved_transaction: string | null };
+export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string, startDay = 1, skipped: SkippedDate[] = []): RecurringStatus[] {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Expected YYYY-MM');
   const { from, to } = periodRange(month, startDay);
-  return items.filter(item => item.active).flatMap(item => dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).map(dueDate => {
+  return items.filter(item => item.active).flatMap(item => dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).flatMap(dueDate => {
+    const skip = skipped.find(s => s.recurring_item_id === item.id && s.occurred_on === dueDate);
     const keyword = normalized(item.keyword);
     const nextWeek = new Date(`${dueDate}T00:00:00Z`); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
-    const match = transactions.find(tx => tx.recurring_item_id === item.id && tx.occurred_on === dueDate) ?? transactions.find(tx => {
+    const match = transactions.find(tx => tx.recurring_item_id === item.id && tx.occurred_on === dueDate)
+      ?? (skip?.moved_transaction ? transactions.find(tx => tx.id === skip.moved_transaction) : undefined)
+      ?? transactions.find(tx => {
       const inPeriod = item.frequency === 'weekly' ? tx.occurred_on >= dueDate && tx.occurred_on < nextWeek.toISOString().slice(0, 10) : tx.occurred_on >= from && tx.occurred_on <= to;
       return !tx.recurring_item_id && inPeriod && tx.type === item.type && keyword.length > 0 && normalized(`${[tx.title, tx.memo].filter(Boolean).join(' · ')} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(tx.amount - item.amount) <= item.amount * 0.1;
     });
-    return { item, dueDate, matchedTransactionId: match?.id ?? null };
+    if (skip && !match) return []; // 지웠거나 다른 달로 옮긴 회차
+    return { item, dueDate, matchedTransactionId: match?.id ?? null, matchedOn: match?.occurred_on ?? null, matchedAmount: match ? Number(match.amount) : null };
   }));
 }
 export function recurringSuggestions(transactions: Transaction[], items: RecurringItem[], months: string[]): RecurringSuggestion[] {

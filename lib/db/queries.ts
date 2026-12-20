@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, TransactionType, Transaction, PaymentMethod, Rule, RecurringItem, InstallmentPlan, InstallmentStatus, JoinRequest, MyJoinRequest } from '@/lib/db/types';
-import { recurringStatus, recurringSuggestions } from '@/lib/recurring';
+import { recurringStatus, recurringSuggestions, type SkippedDate } from '@/lib/recurring';
 import { periodRange } from '@/lib/period';
 import { monthKey, shiftMonth, todayIso } from '@/components/format';
 import { normalizeMerchant } from '@/lib/categorize/dictionary';
@@ -94,7 +94,7 @@ export async function ignoreImport(db: SupabaseClient, id: string) { return reso
 export async function listDeviceTokens(db: SupabaseClient, ledgerId: string) { return db.from('device_tokens').select('id,ledger_id,name,created_at,last_used_at,revoked_at').eq('ledger_id', ledgerId).order('created_at', { ascending: false }); }
 export type PaymentMethodInput = Pick<PaymentMethod, 'ledger_id' | 'name' | 'kind'> & Partial<Pick<PaymentMethod, 'owner_id' | 'keywords' | 'billing_day' | 'billing_cutoff_day'>>;
 export type RuleInput = Pick<Rule, 'ledger_id' | 'keyword'> & { created_by: string } & Partial<Pick<Rule, 'category_id' | 'set_type' | 'payment_method_id' | 'auto_accept'>>;
-export type RecurringInput = Pick<RecurringItem, 'ledger_id' | 'name' | 'type' | 'amount' | 'day_of_month' | 'keyword'> & Partial<Pick<RecurringItem, 'category_id' | 'payment_method_id' | 'active' | 'frequency' | 'start_date' | 'end_date' | 'max_count' | 'auto_create' | 'memo' | 'create_from'>>;
+export type RecurringInput = Pick<RecurringItem, 'ledger_id' | 'name' | 'type' | 'amount' | 'day_of_month' | 'keyword'> & Partial<Pick<RecurringItem, 'category_id' | 'payment_method_id' | 'active' | 'frequency' | 'start_date' | 'end_date' | 'max_count' | 'auto_create' | 'memo' | 'create_from' | 'ahead_months'>>;
 /** 이 가게를 최근에 어떤 지출내역으로 적었는지. 살 때마다 다르면 null */
 export async function learnedTitle(db: SupabaseClient, ledgerId: string, shop: string | null) {
   if (!shop) return null;
@@ -138,9 +138,9 @@ export async function listCancelable(db: SupabaseClient, ledgerId: string, amoun
   return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').is('installment_plan_id', null)
     .in('amount', amounts).gte('occurred_on', from).lte('occurred_on', to).order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(200);
 }
-/** 결제수단이 빈 지출. 최근 500건 */
-export async function listEmptyPayment(db: SupabaseClient, ledgerId: string) {
-  return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant').eq('ledger_id', ledgerId).eq('type', 'expense').is('payment_method_id', null)
+/** 결제수단이 빈 지출. 오늘까지 최근 500건 (미리 등록한 내역은 반복 결제에서 고친다) */
+export async function listEmptyPayment(db: SupabaseClient, ledgerId: string, today: string) {
+  return db.from('transactions').select('id,amount,occurred_on,title,memo,merchant').eq('ledger_id', ledgerId).eq('type', 'expense').is('payment_method_id', null).lte('occurred_on', today)
     .order('occurred_on', { ascending: false }).order('id').limit(500).returns<Pick<Transaction, 'id' | 'amount' | 'occurred_on' | 'title' | 'memo' | 'merchant'>[]>();
 }
 /** 카드들의 기간 지출 (양 끝 포함) */
@@ -166,10 +166,15 @@ export async function aiQueryTransactions(db: SupabaseClient, ledgerId: string, 
   return db.rpc('ai_query_transactions', { target_ledger: ledgerId, from_date: input.from, to_date: input.to, type_filter: input.type ?? null, category_filter: input.categoryId ?? null, keyword: input.keyword ?? null }).single();
 }
 export async function getRecurringStatus(db: SupabaseClient, ledgerId: string, month: string, startDay = 1) {
-  const [items, transactions] = await Promise.all([listRecurring(db, ledgerId), listTransactions(db, ledgerId, month, startDay)]);
+  const { from, to } = periodRange(month, startDay);
+  const [items, transactions, skipped] = await Promise.all([
+    listRecurring(db, ledgerId), listTransactions(db, ledgerId, month, startDay),
+    db.from('skipped_recurring_dates').select('recurring_item_id,occurred_on,moved_transaction').gte('occurred_on', from).lte('occurred_on', to).returns<SkippedDate[]>(),
+  ]);
+  if (skipped.error) throw skipped.error;
   if (items.error) throw items.error;
   if (transactions.error) throw transactions.error;
-  return recurringStatus(items.data ?? [], transactions.data ?? [], month, startDay);
+  return recurringStatus(items.data ?? [], transactions.data ?? [], month, startDay, skipped.data ?? []);
 }
 /** 반복 결제가 아니라고 한 이름 */
 export async function listDismissedSuggestions(db: SupabaseClient, ledgerId: string) { return db.from('dismissed_suggestions').select('keyword').eq('ledger_id', ledgerId).order('created_at', { ascending: false }); }

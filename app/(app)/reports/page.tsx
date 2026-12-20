@@ -40,6 +40,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ? rows.filter((r) => r.occurred_on <= cutoff || (r.occurred_on > nthDay(previous, 31, startDay) && r.occurred_on <= today))
     : rows;
   const [before, now] = monthlyTotals(comparable, [previous, month], startDay);
+  const futureExpense = expense - now.expense;
   const diff = now.expense - before.expense;
   const versus = ongoing ? "지난달 이맘때보다" : "지난달보다";
 
@@ -66,6 +67,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <div className="p-5">
           <p className="text-sm text-muted">{Number(month.slice(5))}월에 쓴 돈</p>
           <p className="tabular mt-1 text-4xl font-bold tracking-tight">{formatWon(expense)}</p>
+          {futureExpense > 0 && <p className="mt-1 text-xs text-muted">아직 나가지 않은 {formatWon(futureExpense)} 포함</p>}
           {before.expense > 0 && (
             <p className="tabular mt-2 text-[15px]">
               {diff === 0 ? (

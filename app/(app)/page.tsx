@@ -21,19 +21,24 @@ export default async function HomePage() {
     listPaymentMethods(db, ledger.id),
     getRecurringStatus(db, ledger.id, month, startDay).catch(() => []),
   ]);
-  const upcoming = recurring.filter((r) => !r.matchedTransactionId && r.item.type !== "income");
-  const upcomingTotal = upcoming.reduce((s, r) => s + Number(r.item.amount), 0);
-  const reserved = upcoming.filter((r) => r.item.type === "expense").reduce((s, r) => s + Number(r.item.amount), 0);
   const today = todayIso();
+  const upcoming = recurring.filter((r) => r.item.type !== "income" && (!r.matchedTransactionId || (r.matchedOn && r.matchedOn > today)))
+    .map((r) => ({ item: r.item, date: r.matchedOn ?? r.dueDate, amount: Number(r.matchedAmount ?? r.item.amount) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const upcomingTotal = upcoming.reduce((sum, r) => sum + r.amount, 0);
   const progress = periodProgress(today, month, startDay);
 
   const transactions = txs ?? [];
-  const { income, expense } = sumByType(transactions);
-  const recent = toRows(transactions.slice(0, 5), categories ?? [], members, user.id, methods ?? []);
+  const posted = transactions.filter((t) => t.occurred_on <= today);
+  const { income, expense } = sumByType(posted);
+  const futureExpense = sumByType(transactions.filter((t) => t.occurred_on > today)).expense;
+  const reserved = recurring.filter((r) => r.item.type === "expense" && !r.matchedTransactionId)
+    .reduce((sum, r) => sum + Number(r.item.amount), futureExpense);
+  const recent = toRows(posted.slice(0, 5), categories ?? [], members, user.id, methods ?? []);
   const pendingCount = pending?.length ?? 0;
 
   // 결제일을 정해 둔 카드만 다음 카드값을 보여 준다
-  const emptyPayment = transactions.filter((t) => t.type === "expense" && !t.payment_method_id).length;
+  const emptyPayment = posted.filter((t) => t.type === "expense" && !t.payment_method_id).length;
   const cards = (methods ?? []).flatMap((m) => (m.billing_day && m.billing_cutoff_day ? [{ id: m.id as string, name: m.name as string, billings: upcomingBillings(today, m.billing_day, m.billing_cutoff_day) }] : []));
   const periods = cards.flatMap((c) => c.billings);
   const { data: cardSpending } = cards.length
@@ -96,13 +101,13 @@ export default async function HomePage() {
           {upcoming.length > 0 && (
             <ul className="mt-2 divide-y divide-line text-sm">
               {upcoming.slice(0, 3).map((r) => (
-                <li key={`${r.item.id}-${r.dueDate}`} className="tabular flex justify-between py-2 last:pb-0">
-                  <span className={r.dueDate < today ? "text-expense" : ""}>
-                    {startDay > 1 && `${Number(r.dueDate.slice(5, 7))}월 `}
-                    {Number(r.dueDate.slice(8))}일 {r.item.name}
-                    {r.dueDate < today ? " (지남)" : ""}
+                <li key={`${r.item.id}-${r.date}`} className="tabular flex justify-between py-2 last:pb-0">
+                  <span className={r.date < today ? "text-expense" : ""}>
+                    {startDay > 1 && `${Number(r.date.slice(5, 7))}월 `}
+                    {Number(r.date.slice(8))}일 {r.item.name}
+                    {r.date < today ? " (지남)" : ""}
                   </span>
-                  <span className="text-muted">{formatWon(Number(r.item.amount))}</span>
+                  <span className="text-muted">{formatWon(r.amount)}</span>
                 </li>
               ))}
             </ul>

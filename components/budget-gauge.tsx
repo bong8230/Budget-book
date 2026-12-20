@@ -5,7 +5,7 @@ type Props = {
   limit: number | null;
   spent: number;
   income: number;
-  /** 이번 달에 아직 나가지 않은 반복 지출 */
+  /** 이번 달 미래 날짜의 지출과 아직 내역이 없는 반복 지출 */
   reserved: number;
   /** 오늘을 포함해 이번 달에 남은 날 */
   daysLeft: number;

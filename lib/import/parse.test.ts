@@ -44,6 +44,11 @@ describe('import parsing', () => {
     ['카드 승인 3,000원', null],
     ['카드 승인 3,000원 25:10', null],
   ])('reads the time: %s', (text, time) => expect(notificationTime(text)).toBe(time));
+  it('reads the description written after the balance', () => {
+    const at = new Date('2026-12-20T00:00:10Z');
+    expect(parseNotification('OK저축은행\n홍길동님 12/20,09:00분 입금 356원, 잔액 325,048원,결산이자. (주)오케이저축은행', at)).toEqual({ type: 'income', amount: 356, occurred_on: '2026-12-20', merchant: '결산이자' });
+    expect(parseNotification('입금 356원, 잔액 325,048원', at).merchant).toBeNull();
+  });
   it('normalizes whitespace for duplicate checking', () => expect(dedupeHash('입금  1원')).toBe(dedupeHash('입금\n1원')));
   it('budgets only expenses', () => expect(calculateBudget(100, [{type:'expense',amount:40},{type:'income',amount:50}]).remaining).toBe(60));
 });
