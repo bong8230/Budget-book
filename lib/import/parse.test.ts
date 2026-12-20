@@ -49,6 +49,18 @@ describe('import parsing', () => {
     expect(parseNotification('OK저축은행\n홍길동님 12/20,09:00분 입금 356원, 잔액 325,048원,결산이자. (주)오케이저축은행', at)).toEqual({ type: 'income', amount: 356, occurred_on: '2026-12-20', merchant: '결산이자' });
     expect(parseNotification('입금 356원, 잔액 325,048원', at).merchant).toBeNull();
   });
+  it('reads the name between [출금] and the amount', () => {
+    const at = new Date('2026-12-20T11:03:30Z');
+    const bank = (line: string) => parseNotification(`우리WON뱅킹 입출금알림\n${line} 1002-000-000***\n계좌 잔액 546,230원 12/20 20:03:27`, at);
+    expect(bank('[출금] 토스    홍길동               56,580원')).toEqual({ type: 'expense', amount: 56580, occurred_on: '2026-12-20', merchant: '토스 홍길동' });
+    expect(bank('[입금] 홍길동\u00a0\u3000 56,580원')).toMatchObject({ type: 'income', amount: 56580, merchant: '홍길동' });
+    expect(bank('[출금] 56,580원').merchant).toBeNull();
+    expect(bank('[출금] 금액 56,580원').merchant).toBeNull();
+    expect(bank('[출금] 거래금액: 56,580원').merchant).toBeNull();
+    expect(bank('[출금] 1002-000 56,580원').merchant).toBeNull();
+    expect(bank('[출금] 1002-***-000000 행복상점 56,580원').merchant).toBe('행복상점');
+    expect(parseNotification('보험료 납입출금 50,000원').type).toBe('expense');
+  });
   it('normalizes whitespace for duplicate checking', () => expect(dedupeHash('입금  1원')).toBe(dedupeHash('입금\n1원')));
   it('budgets only expenses', () => expect(calculateBudget(100, [{type:'expense',amount:40},{type:'income',amount:50}]).remaining).toBe(60));
 });

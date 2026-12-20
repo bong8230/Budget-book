@@ -7,8 +7,10 @@ const seoul = (at: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/S
  * live: 결제 직후 온 알림. 원문에 날짜가 아예 없으면 받은 날짜를 쓴다
  */
 export function parseNotification(text: string, receivedAt?: Date, live = false): ParsedImport {
-  const income = /입금/.test(text);
-  const expense = /출금|결제|승인|사용/.test(text);
+  // "입출금알림", "입출금통장"의 '출금'은 종류가 아니다
+  const kind = text.replace(/(?<![가-힣])입출금/g, ' ');
+  const income = /입금/.test(kind);
+  const expense = /출금|결제|승인|사용/.test(kind);
   const type = /취소/.test(text) || income === expense ? null : income ? 'income' : 'expense';
   const amounts = [...text.matchAll(/(?:^|[^\d])([\d,]+)\s*원/g)].filter(m => !/(?:잔액|누적|한도)[가-힣]{0,6}\s*[:：]?\s*$/.test(text.slice(Math.max(0, m.index! - 20), m.index! + 1)));
   // "500원 캐시백 / 24,940원 결제": 덤으로 적힌 금액은 뺀다. 그것뿐이면 그대로 쓴다
@@ -45,7 +47,11 @@ export function parseNotification(text: string, receivedAt?: Date, live = false)
   const afterCard = text.match(/(?:카드|결제)[ \t]*[|｜][ \t]*([^\n\r|｜]{1,100}?)[ \t]*(?=잔액|[\n\r]|$)/)?.[1]?.trim();
   // 은행: "입금 356원, 잔액 325,048원,결산이자. (주)은행이름"
   const afterBalance = text.match(/잔액[ \t]*[:：]?[ \t]*[\d,]+[ \t]*원[ \t]*,[ \t]*([^\n\r.,]{1,40}?)[ \t]*(?:\.|[\n\r]|$)/)?.[1]?.trim();
-  const candidate = labeled || tail || beforeAmount || afterCard || afterBalance;
+  // 우리은행: "[출금] 토스    홍길동      56,580원 1002-..."
+  const afterKind = text.match(/\[(?:출금|입금)\][^\S\n]*([^\s][^\n]{0,60}?)[^\S\n]+[\d,]+[^\S\n]*원/)?.[1]
+    .replace(/(?<!\S)[\d*-]{6,}(?!\S)/g, ' ').replace(/\s+/g, ' ').trim(); // 계좌번호는 이름이 아니다
+  const bankName = afterKind && /[가-힣A-Za-z]/.test(afterKind) && !/금액/.test(afterKind) ? afterKind : undefined;
+  const candidate = labeled || tail || beforeAmount || afterCard || afterBalance || bankName;
   const merchant = candidate && candidate.length <= 100 && !/잔액|누적|승인|취소|결제|출금|입금/.test(candidate) ? candidate : null;
   return { type, amount, occurred_on, merchant };
 }
