@@ -12,6 +12,12 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.15.1",
+    date: "2026-12-20",
+    changes: ["내역 입력에서 지출내역·메모 칸을 누르면 예시 글자와 화살표(▼) 없이 커서만 보임"],
+    notice: { title: "지출내역 칸의 커서 위치를 고쳤어요", body: "칸을 누르면 예시 글자가 사라지고 커서만 보여요." },
+  },
+  {
     version: "1.15.0",
     date: "2026-12-20",
     changes: [

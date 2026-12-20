@@ -74,6 +74,8 @@ const KEYS: { key: CalcKey; text: string; label?: string }[] = [
   { key: "+", text: "+", label: "더하기" },
 ];
 const FIELD = "h-9 bg-transparent text-right";
+// 오른쪽 정렬이라 커서가 예시 글자 뒤에 선다. 누르면 예시를 감추고, 크롬이 붙이는 추천 목록 화살표도 없앤다 (추천은 그대로 뜬다)
+const TEXT_FIELD = "h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60 focus:placeholder:text-transparent [&::-webkit-calendar-picker-indicator]:hidden!";
 
 export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories, titles }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -238,7 +240,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               if (!memoTouched) setMemo(usualMemo(e.target.value, titles?.memos));
             }}
             placeholder="예: 가스비"
-            className="h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
+            className={TEXT_FIELD}
           />
           <datalist id="title-history">
             {titles?.titles.map((t) => (
@@ -270,7 +272,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
               setDeclined(false);
             }}
             placeholder="가게 이름, 자세한 내용"
-            className="h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60"
+            className={TEXT_FIELD}
           />
         </Field>
         {effectivePlan === "installment" && (

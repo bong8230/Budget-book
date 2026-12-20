@@ -114,6 +114,14 @@ test("직접 입력한 지출이 내역·홈·예산에 반영된다", async ({ 
   await expect(page.getByText("987,700원")).toBeVisible();
 });
 
+test("지출내역 칸을 누르면 예시 글자가 커서 옆에 남지 않는다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  await page.goto("/transactions/new");
+  const title = page.locator("#title");
+  await title.click();
+  await expect.poll(() => title.evaluate((el) => getComputedStyle(el, "::placeholder").color)).toMatch(/, 0\)$|transparent/);
+});
+
 test("입력 화면에서 저장 버튼이 스크롤 없이 보인다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   // 아이폰 17 홈 화면 앱, 주소창이 있는 브라우저, 아이폰 SE
