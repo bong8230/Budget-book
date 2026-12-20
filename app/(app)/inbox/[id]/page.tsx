@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getAppContext } from "@/app/_lib/context";
+import { getAppContext, memberName } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
 import { learnedTitle, listCategories, listPaymentMethods } from "@/lib/db/queries";
 import { estimateWon, foreignAmount, foreignLabel } from "@/lib/import/foreign";
@@ -16,21 +16,22 @@ export const metadata = { title: "수정 후 등록 · 우리집 가계부" };
 export default async function ReviewImportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { db, ledger } = await getAppContext();
+  const { db, ledger, members, user } = await getAppContext();
   const [{ data: item }, { data: categories }, { data: methods }] = await Promise.all([
-    db.from("imports").select("*").eq("id", id).eq("status", "pending").maybeSingle<ImportItem>(),
+    db.from("imports").select("*").eq("ledger_id", ledger.id).eq("id", id).eq("status", "pending").maybeSingle<ImportItem>(),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
   ]);
-  if (!item) notFound();
-  const { merchant, day } = readPending(item);
+  if (!item || (item.owner_id !== user.id && !item.shared_at)) notFound();
+  const { merchant, day, type, amount } = readPending(item);
   const method = item.payment_method_id ?? matchPaymentMethod(`${item.app_name ?? ""} ${item.raw_text}`, methods ?? [])?.id ?? null;
-  const foreign = item.amount == null ? foreignAmount(item.raw_text) : null;
+  const foreign = amount == null ? foreignAmount(item.raw_text) : null;
   const [title, won] = await Promise.all([learnedTitle(db, ledger.id, merchant), foreign && estimateWon(foreign, day ?? todayIso())]);
 
   return (
     <>
       <PageHeader title="수정 후 등록" back="/inbox" />
+      {item.owner_id !== user.id && <p className="mb-2 text-sm font-semibold text-accent">{memberName(members, item.owner_id, user.id)}님이 부탁했어요</p>}
       <p className="mb-3 rounded-xl border border-line bg-surface p-3 text-xs break-all whitespace-pre-wrap text-muted">{item.raw_text}</p>
       {foreign && (
         <p className="tabular mb-3 px-1 text-sm text-muted">
@@ -45,8 +46,8 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
         submitLabel="등록"
         allowTime
         initial={{
-          type: item.type ?? "expense",
-          amount: item.amount != null ? Number(item.amount) : (won ?? 0),
+          type: type ?? "expense",
+          amount: Number(amount ?? won ?? 0),
           occurredOn: day ?? undefined,
           occurredTime: importTime(item.raw_text, item.received_at, day),
           categoryId: item.category_id,

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
-import { notifyLedger } from "@/lib/push/notify";
+import { notifyLedger, notifyUsers } from "@/lib/push/notify";
 import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
 import { importTime, readPending } from "@/lib/import/parse";
 import { getAppContext } from "@/app/_lib/context";
@@ -36,6 +36,7 @@ import {
   renameCategory,
   setDisplayName,
   setMonthlyBudget,
+  shareImport,
   updatePaymentMethod,
   updateRecurring,
   updateRule,
@@ -154,7 +155,7 @@ async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Pr
   if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
   const category = v.categoryId ? (await listCategories(ctx.db, ctx.ledger.id)).data?.find((c) => c.id === v.categoryId)?.name : null;
   const name = (v.title || v.memo || category || (v.type === "income" ? "반복 수입" : "반복 지출")).slice(0, 40);
-  const { error } = await addRecurring(ctx.db, {
+  const { data: item, error } = await addRecurring(ctx.db, {
     ledger_id: ctx.ledger.id,
     name,
     memo: v.title || v.memo.length > 40 ? v.memo : "",
@@ -173,9 +174,10 @@ async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Pr
   });
   if (error) return { error: "저장하지 못했어요. 다시 시도해주세요" };
   // 시작일이 오늘 이전이면 지난 회차를, 그 뒤로는 3개월 치를 바로 만든다
-  const { data: created } = await generateDueRecurring(ctx.db, ctx.ledger.id);
+  await generateDueRecurring(ctx.db, ctx.ledger.id);
+  const { data: posted } = await ctx.db.from("transactions").select("id").eq("recurring_item_id", item.id).lte("occurred_on", todayIso()).limit(1);
   // 시작일이 나중이면 그날 자동 등록 알림이 간다
-  if (created?.some((t) => t.occurred_on <= todayIso())) notifyAdded(ctx, v);
+  if (posted?.length) notifyAdded(ctx, v);
   refreshAll();
   redirect("/recurring?saved=repeat");
 }
@@ -373,13 +375,14 @@ export async function quickAcceptImportAction(formData: FormData) {
     .eq("id", importId)
     .eq("status", "pending")
     .maybeSingle<{ type: TransactionType | null; amount: number | null; occurred_on: string | null; merchant: string | null; raw_text: string; received_at: string; source: string }>();
-  if (!item || !item.type || item.amount == null || !item.occurred_on) redirect("/inbox?error=accept");
-  const { merchant } = readPending(item);
-  const { data: created, error } = await acceptImport(ctx.db, importId, { merchant: merchant ?? undefined });
+  if (!item) redirect("/inbox?error=accept");
+  const { merchant, day, type, amount } = readPending(item);
+  if (!type || amount == null || !day) redirect("/inbox?error=accept");
+  const { data: created, error } = await acceptImport(ctx.db, importId, { type, amount: Number(amount), date: day, merchant: merchant ?? undefined });
   if (error) redirect("/inbox?error=accept");
-  const time = importTime(item.raw_text, item.received_at, item.occurred_on);
+  const time = importTime(item.raw_text, item.received_at, day);
   if (time) await saveImportDetails(ctx, created, { occurred_time: time });
-  notifyAdded(ctx, { type: item.type, amount: Number(item.amount), occurredOn: item.occurred_on, memo: merchant ?? "" });
+  notifyAdded(ctx, { type, amount: Number(amount), occurredOn: day, memo: merchant ?? "" });
   refreshAll();
   redirect("/inbox");
 }
@@ -391,6 +394,41 @@ export async function ignoreImportAction(formData: FormData) {
   if (error) redirect("/inbox?error=ignore");
   refreshAll();
   redirect("/inbox");
+}
+
+/** 내 폰에 온 결제 알림 한 건을 함께 쓰는 사람에게 부탁한다. 부탁한 건만 상대에게 보인다 */
+export async function shareImportAction(formData: FormData) {
+  const importId = requiredId(formData, "importId");
+  const ctx = await getAppContext();
+  const { data: item } = await ctx.db
+    .from("imports")
+    .select("type,amount,occurred_on,merchant,raw_text,received_at,source")
+    .eq("id", importId)
+    .eq("owner_id", ctx.user.id)
+    .eq("status", "pending")
+    .maybeSingle<Parameters<typeof readPending>[0]>();
+  if (!item) redirect("/inbox?error=share");
+  const { error } = await shareImport(ctx.db, importId, true);
+  if (error) redirect("/inbox?error=share");
+  const { merchant, type, amount } = readPending(item);
+  const me = ctx.members.find((m) => m.userId === ctx.user.id)?.name ?? "배우자";
+  const body = [amount != null && type && formatSigned(Number(amount), type), merchant].filter(Boolean).join(" · ");
+  after(() => notifyLedger(ctx.ledger.id, ctx.user.id, { title: `${me}님이 등록을 부탁했어요`, body: body || "확인 대기에서 내역을 확인해 주세요.", url: "/inbox" }).catch(() => {}));
+  refreshAll();
+  redirect("/inbox?done=shared");
+}
+
+/** 내가 한 부탁을 거두거나, 부탁받은 사람이 돌려준다. 돌려줄 때만 상대에게 알린다 */
+export async function returnImportAction(formData: FormData) {
+  const importId = requiredId(formData, "importId");
+  const ctx = await getAppContext();
+  const { data: ownerId, error } = await shareImport(ctx.db, importId, false);
+  if (error || typeof ownerId !== "string") redirect("/inbox?error=share");
+  refreshAll();
+  if (ownerId === ctx.user.id) redirect("/inbox?done=unshared");
+  const me = ctx.members.find((m) => m.userId === ctx.user.id)?.name ?? "배우자";
+  after(() => notifyUsers(ctx.ledger.id, [ownerId], { title: `${me}님이 내역을 돌려줬어요`, body: "확인 대기에서 직접 등록하거나 무시해 주세요.", url: "/inbox" }).catch(() => {}));
+  redirect("/inbox?done=returned");
 }
 
 /** 취소 알림: 원래 지출은 휴지통으로, 아직 등록 전이면 두 알림을 함께 무시한다 */

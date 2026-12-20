@@ -4,24 +4,28 @@ import { RuleSuggestion } from "@/components/rule-suggestion";
 import Link from "next/link";
 import { estimateWon, foreignAmount, foreignLabel } from "@/lib/import/foreign";
 import { importTime, readPending } from "@/lib/import/parse";
-import { getAppContext } from "@/app/_lib/context";
+import { getAppContext, memberName } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listCancelable, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
 import { cancelCandidates, isCancellation } from "@/lib/import/cancel";
 import { dayLabel, formatSigned, formatWon, todayIso } from "@/components/format";
-import { cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction } from "../actions";
+import { cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction, returnImportAction, shareImportAction } from "../actions";
 
 export const metadata = { title: "확인 대기 · 우리집 가계부" };
 
 const SOURCE_LABEL: Record<string, string> = { sms: "문자", notification: "앱 알림", csv: "파일", manual: "직접" };
 
 const ERRORS: Record<string, string> = {
+  share: "부탁 상태를 바꾸지 못했어요. 이미 처리된 내역인지 확인해주세요.",
   accept: "등록하지 못했어요. 이미 처리됐거나 금액·날짜를 읽지 못한 내역이면 ‘수정 후 등록’을 써주세요.",
   ignore: "무시 처리하지 못했어요. 다시 시도해주세요.",
   cancel: "취소 처리하지 못했어요. 원래 내역이 바뀌었거나 이미 지워졌을 수 있어요.",
   merge: "합치지 못했어요. 대상 거래가 지워졌거나 이미 다른 내역과 합쳐졌을 수 있어요.",
 };
 const DONE: Record<string, string> = {
+  shared: "함께 쓰는 사람에게 등록을 부탁했어요.",
+  unshared: "부탁을 취소했어요. 이제 나만 볼 수 있어요.",
+  returned: "부탁받은 내역을 돌려줬어요.",
   cancel: "원래 지출을 휴지통으로 옮겼어요. 30일 안에 복구할 수 있어요.",
   cancelPending: "결제 알림과 취소 알림을 함께 정리했어요.",
   merge: "기존 거래와 합쳤어요.",
@@ -30,24 +34,29 @@ const DONE: Record<string, string> = {
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; suggest?: string; cat?: string }> }) {
   const { error, done, suggest, cat } = await searchParams;
-  const { db, ledger } = await getAppContext();
+  const { db, ledger, user, members } = await getAppContext();
   const [{ data }, { data: categories }, { data: methods }] = await Promise.all([
     listPendingImports(db, ledger.id),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
   ]);
-  const items = (data ?? []) as ImportItem[];
+  const pending = (data ?? []) as ImportItem[];
+  const mine = pending.filter((item) => item.owner_id === user.id);
+  const received = pending.filter((item) => item.owner_id !== user.id && item.shared_at);
+  const items = [...received, ...mine.filter((item) => !item.shared_at), ...mine.filter((item) => item.shared_at)];
+  const others = members.filter((member) => member.userId !== user.id);
+  const recipient = others.length === 1 ? `${others[0].name}님` : "함께 쓰는 사람";
   const categoryName = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const methodName = new Map((methods ?? []).map((m) => [m.id, m.name]));
 
   // 취소 알림마다 석 달 안의 원래 결제를 찾는다. 아직 등록하지 않은 알림도 본다
-  const cancels = items.filter((i) => isCancellation(i.raw_text) && i.amount != null);
+  const cancels = mine.filter((i) => isCancellation(i.raw_text) && i.amount != null);
+  const waiting = mine.filter((i) => i.type === "expense" && i.amount != null && !isCancellation(i.raw_text)).map((i) => ({ ...i, amount: Number(i.amount) }));
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
   const { data: paid } = cancels.length ? await listCancelable(db, ledger.id, [...new Set(cancels.map((i) => Number(i.amount)))], since, todayIso()) : { data: [] };
   const originals = new Map<string, Original[]>(
     cancels.map((item) => {
       const cancel = { amount: Number(item.amount), merchant: item.merchant, payment_method_id: item.payment_method_id, occurred_on: item.occurred_on };
-      const waiting = items.filter((i) => i.type === "expense" && i.amount != null && !isCancellation(i.raw_text)).map((i) => ({ ...i, amount: Number(i.amount) }));
       return [
         item.id,
         [
@@ -77,7 +86,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       )}
       <div>
         <PageHeader title="확인 대기" back="/" />
-        <p className="-mt-2 px-1 text-sm text-muted">내 폰에서 가져온 입출금 알림이에요. 등록할 것만 골라주세요.</p>
+        <p className="-mt-2 px-1 text-sm text-muted">내 입출금 알림과 다른 사람이 등록을 부탁한 내역이에요. 내 알림은 부탁하기 전까지 나만 볼 수 있어요.</p>
       </div>
 
       {error && ERRORS[error] && (
@@ -104,6 +113,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             <InboxCard
               key={item.id}
               item={item}
+              sender={item.owner_id === user.id ? null : memberName(members, item.owner_id, user.id)}
+              recipient={recipient}
+              hasPartner={others.length > 0}
               originals={originals.get(item.id)}
               foreign={foreign.get(item.id)}
               categoryName={item.category_id ? categoryName.get(item.category_id) : undefined}
@@ -119,7 +131,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 /** 취소 알림이 가리키는 원래 결제. pending 이면 아직 등록하지 않은 알림 */
 type Original = { id: string; pending: boolean; date: string | null; name: string | null; amount: number };
 
-function InboxCard({ item, originals = [], foreign, categoryName, methodName }: { item: ImportItem; originals?: Original[]; foreign?: { label: string; won: number | null } | null; categoryName?: string; methodName?: string }) {
+function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreign, categoryName, methodName }: { item: ImportItem; sender: string | null; recipient: string; hasPartner: boolean; originals?: Original[]; foreign?: { label: string; won: number | null } | null; categoryName?: string; methodName?: string }) {
   const ready = item.amount != null && item.type != null && item.occurred_on != null;
   const isCancel = isCancellation(item.raw_text);
   const { merchant, day } = readPending(item);
@@ -128,6 +140,9 @@ function InboxCard({ item, originals = [], foreign, categoryName, methodName }: 
 
   return (
     <li className="rounded-2xl border border-line bg-surface p-4">
+      {item.shared_at && (
+        <p className="mb-2 text-sm font-semibold text-accent">{sender ? `${sender}님이 부탁했어요` : `${recipient}에게 부탁했어요`}</p>
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-semibold">{merchant || "알 수 없는 내역"}</p>
@@ -212,10 +227,10 @@ function InboxCard({ item, originals = [], foreign, categoryName, methodName }: 
       </details>
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-sm font-semibold">
-        <form action={ignoreImportAction}>
+        <form action={sender ? returnImportAction : ignoreImportAction}>
           <input type="hidden" name="importId" value={item.id} />
           <button type="submit" className="h-10 w-full rounded-xl bg-surface-2 text-muted">
-            무시
+            {sender ? "돌려주기" : "무시"}
           </button>
         </form>
         <Link href={`/inbox/${item.id}`} className="grid h-10 place-items-center rounded-xl border border-line">
@@ -234,6 +249,15 @@ function InboxCard({ item, originals = [], foreign, categoryName, methodName }: 
         </form>
       </div>
 
+      {!sender && (item.shared_at || (hasPartner && !isCancel)) && (
+        <form action={item.shared_at ? returnImportAction : shareImportAction} className="mt-3 border-t border-line pt-2">
+          <input type="hidden" name="importId" value={item.id} />
+          {!item.shared_at && <p id={`share-hint-${item.id}`} className="text-xs text-muted">부탁하면 알림 원문도 상대에게 보여요.</p>}
+          <button type="submit" aria-describedby={item.shared_at ? undefined : `share-hint-${item.id}`} className="min-h-10 text-sm font-semibold text-accent">
+            {item.shared_at ? "부탁 취소" : `${recipient}에게 부탁`}
+          </button>
+        </form>
+      )}
       {item.merchant && !item.rule_id && (
         <Link
           href={`/settings/rules/new?keyword=${encodeURIComponent(item.merchant)}&back=/inbox`}

@@ -628,6 +628,31 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   await page.goto("/inbox");
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
 
+  // 앨리스가 부탁한 건만 밥에게 보이고, 돌려주면 다시 안 보인다
+  const asker = await context.browser()!.newContext({ ...devices["Pixel 7"], baseURL });
+  const askerPage = await asker.newPage();
+  await signIn(asker, alice, baseURL!);
+  const ask = async () => {
+    await askerPage.goto("/inbox");
+    await askerPage.getByRole("listitem").filter({ hasText: "3,300원" }).getByRole("button", { name: /에게 부탁$/ }).click();
+    await expect(askerPage).toHaveURL(/done=shared/);
+  };
+  await ask();
+  await page.goto("/inbox");
+  const asked = page.getByRole("listitem").filter({ hasText: "3,300원" });
+  await expect(asked).toContainText("부탁했어요");
+  await expect(asked.getByRole("button", { name: "무시" })).toHaveCount(0);
+  await asked.getByRole("button", { name: "돌려주기" }).click();
+  await expect(page).toHaveURL(/done=returned/);
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+  await ask();
+  await page.goto("/inbox");
+  await asked.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+  await askerPage.goto("/inbox");
+  await expect(askerPage.getByText("3,300원")).toHaveCount(0);
+  await asker.close();
+
   // 초대 링크는 한 번만 쓸 수 있다
   await context.clearCookies();
   await signIn(context, carol, baseURL!);

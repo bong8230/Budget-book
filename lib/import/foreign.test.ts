@@ -49,3 +49,12 @@ it('matches a payment method by every word of its name', () => {
   expect(matchPaymentMethod(toss, methods)?.id).toBe('2');
   expect(matchPaymentMethod('이체 결제', methods)).toBeNull();
 });
+
+it('reads the payment, not the cashback, from a Toss notice', () => {
+  const text = '500원 캐시백\n24,940원 결제 | 행복상점(행복페이)_나이스 잔액 197,305원(토스뱅크 체크카드)';
+  expect(parseNotification(text, received, true)).toEqual({ type: 'expense', amount: 24940, occurred_on: '2026-12-20', merchant: '행복상점(행복페이)_나이스' });
+  expect(parseNotification('500원 캐시백 입금', received, true).amount).toBe(500);
+  expect(parseNotification('24,940원 결제\n캐시백 500원', received, true).amount).toBe(24940);
+  // 어느 쪽 금액인지 헷갈리면 비워 둔다
+  expect(parseNotification('24,940원 캐시백 500원 결제', received, true).amount).toBeNull();
+});

@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Category, TransactionType, Transaction, PaymentMethod, Rule, RecurringItem, InstallmentPlan, InstallmentStatus, JoinRequest, MyJoinRequest } from '@/lib/db/types';
+import type { Category, ImportItem, TransactionType, Transaction, PaymentMethod, Rule, RecurringItem, InstallmentPlan, InstallmentStatus, JoinRequest, MyJoinRequest } from '@/lib/db/types';
 import { recurringStatus, recurringSuggestions, type SkippedDate } from '@/lib/recurring';
 import { periodRange } from '@/lib/period';
+import { isCancellation } from '@/lib/import/cancel';
+import { readPending } from '@/lib/import/parse';
 import { monthKey, shiftMonth, todayIso } from '@/components/format';
 import { normalizeMerchant } from '@/lib/categorize/dictionary';
 
@@ -83,7 +85,18 @@ export async function countCategoryUsage(db: SupabaseClient, ledgerId: string): 
 }
 export async function getBudget(db: SupabaseClient, ledgerId: string, month: string) { return db.from('monthly_budgets').select('*').eq('ledger_id', ledgerId).eq('month', month).maybeSingle(); }
 export async function setBudget(db: SupabaseClient, ledgerId: string, month: string, amount: number) { return db.from('monthly_budgets').upsert({ ledger_id: ledgerId, month, amount }).select().single(); }
-export async function listImports(db: SupabaseClient, ledgerId: string) { return db.from('imports').select('*,duplicate:transactions!imports_duplicate_ledger_fk(id,amount,occurred_on,title,memo,merchant)').eq('ledger_id', ledgerId).eq('status', 'pending').order('created_at', { ascending: false }); }
+/** 전에 금액이나 종류를 못 읽은 알림은 지금 읽는 방법으로 채운다. 취소 알림은 DB에 저장된 금액으로만 처리하므로 그대로 둔다 */
+export async function listImports(db: SupabaseClient, ledgerId: string) {
+  const result = await db.from('imports').select('*,duplicate:transactions!imports_duplicate_ledger_fk(id,amount,occurred_on,title,memo,merchant)').eq('ledger_id', ledgerId).eq('status', 'pending').order('created_at', { ascending: false });
+  const data = (result.data as ImportItem[] | null)?.map((item) => {
+    if (isCancellation(item.raw_text)) return item;
+    const { merchant, day, type, amount } = readPending(item);
+    return { ...item, merchant, occurred_on: day, type, amount };
+  });
+  return { ...result, data: data ?? null };
+}
+/** 등록을 부탁하거나(true) 거두고 돌려준다(false). 알림을 받은 사람의 id 를 돌려준다 */
+export async function shareImport(db: SupabaseClient, id: string, share: boolean) { return db.rpc('share_import', { item_id: id, share }); }
 export async function resolveImport(db: SupabaseClient, id: string, action: 'accept' | 'ignore', values: { type?: TransactionType; amount?: number; date?: string; categoryId?: string; paymentMethodId?: string; merchant?: string; memo?: string } = {}) { return db.rpc('resolve_import', { item_id: id, action, item_type: values.type ?? null, item_amount: values.amount ?? null, item_date: values.date ?? null, item_category: values.categoryId ?? null, item_payment_method: values.paymentMethodId ?? null, item_merchant: values.merchant ?? null, item_memo: values.memo ?? '' }); }
 export const createTransaction = addTransaction;
 export const getMonthlyBudget = getBudget;

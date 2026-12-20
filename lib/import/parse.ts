@@ -10,7 +10,10 @@ export function parseNotification(text: string, receivedAt?: Date, live = false)
   const income = /입금/.test(text);
   const expense = /출금|결제|승인|사용/.test(text);
   const type = /취소/.test(text) || income === expense ? null : income ? 'income' : 'expense';
-  const candidates = [...text.matchAll(/(?:^|[^\d])([\d,]+)\s*원/g)].filter(m => !/(?:잔액|누적|한도)[가-힣]{0,6}\s*[:：]?\s*$/.test(text.slice(Math.max(0, m.index! - 20), m.index! + 1))).map(m => Number(m[1].replace(/,/g, ''))).filter(n => Number.isSafeInteger(n) && n > 0);
+  const amounts = [...text.matchAll(/(?:^|[^\d])([\d,]+)\s*원/g)].filter(m => !/(?:잔액|누적|한도)[가-힣]{0,6}\s*[:：]?\s*$/.test(text.slice(Math.max(0, m.index! - 20), m.index! + 1)));
+  // "500원 캐시백 / 24,940원 결제": 덤으로 적힌 금액은 뺀다. 그것뿐이면 그대로 쓴다
+  const paid = amounts.filter(m => !/^[ \t]*(?:캐시백|적립)(?![ \t]*[:：]?[ \t]*\d)/.test(text.slice(m.index! + m[0].length)) && !/(?<!원[ \t]*)(?:캐시백|적립)[ \t]*[:：]?[ \t]*$/.test(text.slice(Math.max(0, m.index! - 20), m.index! + 1)));
+  const candidates = (paid.length ? paid : amounts).map(m => Number(m[1].replace(/,/g, ''))).filter(n => Number.isSafeInteger(n) && n > 0);
   // Foreign-currency amounts and estimated KRW are not KRW transaction amounts.
   const foreign = /해외|달러|유로|엔화|\d\s*엔|위안|(?<![A-Za-z])(?:USD|EUR|JPY|CNY|GBP|AUD|CAD|HKD)(?![A-Za-z])|[$€¥£]/i.test(text);
   const amount = !foreign && candidates.length === 1 ? candidates[0] : null;
@@ -38,8 +41,8 @@ export function parseNotification(text: string, receivedAt?: Date, live = false)
   const tail = text.match(/\d[\d,]*\s*원\s+(?:20\d{2}[./-])?\d{1,2}[./-]\d{1,2}\s+\d{1,2}:\d{2}\s+([^\n]+)$/)?.[1]?.trim();
   const beforeAmount = text.match(/(?:승인|결제|사용)(?:취소)?[ \t]*\n([^\n]{2,60})\n[ \t]*[\d,]+\s*원/)?.[1]?.trim();
   const labeled = text.match(/(?:가맹점|사용처|거래처)명?[ \t]*[:：][ \t]*([^\n\r]{1,100})/)?.[1]?.trim();
-  // 토스: "토스뱅크 체크카드 | 가게 이름 잔액 0원"
-  const afterCard = text.match(/카드[ \t]*[|｜][ \t]*([^\n\r|｜]{1,100}?)[ \t]*(?=잔액|[\n\r]|$)/)?.[1]?.trim();
+  // 토스: "토스뱅크 체크카드 | 가게 이름 잔액 0원", "24,940원 결제 | 가게 이름 잔액 0원(토스뱅크 체크카드)"
+  const afterCard = text.match(/(?:카드|결제)[ \t]*[|｜][ \t]*([^\n\r|｜]{1,100}?)[ \t]*(?=잔액|[\n\r]|$)/)?.[1]?.trim();
   // 은행: "입금 356원, 잔액 325,048원,결산이자. (주)은행이름"
   const afterBalance = text.match(/잔액[ \t]*[:：]?[ \t]*[\d,]+[ \t]*원[ \t]*,[ \t]*([^\n\r.,]{1,40}?)[ \t]*(?:\.|[\n\r]|$)/)?.[1]?.trim();
   const candidate = labeled || tail || beforeAmount || afterCard || afterBalance;
@@ -65,8 +68,8 @@ export function importTime(text: string, receivedAt: string | Date, occurredOn: 
   const [day, received] = seoul(new Date(receivedAt));
   return day === occurredOn ? received : null;
 }
-/** 대기 중인 알림의 가게와 날짜. 전에 못 읽은 알림도 지금 읽는 방법으로 다시 본다 */
-export function readPending(item: { raw_text: string; received_at: string; source: string; merchant: string | null; occurred_on: string | null }) {
+/** 대기 중인 알림의 가게, 날짜, 종류, 금액. 전에 못 읽은 알림도 지금 읽는 방법으로 다시 본다 */
+export function readPending(item: { raw_text: string; received_at: string; source: string; merchant: string | null; occurred_on: string | null; type: TransactionType | null; amount: number | null }) {
   const again = parseNotification(item.raw_text, new Date(item.received_at), item.source !== 'manual');
-  return { merchant: item.merchant ?? again.merchant, day: item.occurred_on ?? again.occurred_on };
+  return { merchant: item.merchant ?? again.merchant, day: item.occurred_on ?? again.occurred_on, type: item.type ?? again.type, amount: item.amount ?? again.amount };
 }

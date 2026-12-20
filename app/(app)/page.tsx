@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
-import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethods, listCardSpending, listPendingImports, listTransactions } from "@/lib/db/queries";
+import { getMonthlyBudget, getRecurringStatus, listCategories, listPaymentMethods, listCardSpending, listTransactions } from "@/lib/db/queries";
 import { billedAmount, upcomingBillings } from "@/lib/billing";
 import { periodLabel, periodProgress } from "@/lib/period";
 import { BudgetGauge } from "@/components/budget-gauge";
@@ -13,11 +13,12 @@ export default async function HomePage() {
   const { db, user, ledger, members, startDay } = await getAppContext();
   const month = currentMonth(startDay);
 
-  const [{ data: txs }, { data: categories }, { data: budget }, { data: pending }, { data: methods }, recurring] = await Promise.all([
+  const [{ data: txs }, { data: categories }, { data: budget }, { count: pending }, { data: methods }, recurring] = await Promise.all([
     listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     getMonthlyBudget(db, ledger.id, `${month}-01`),
-    listPendingImports(db, ledger.id),
+    db.from("imports").select("id", { count: "exact", head: true }).eq("ledger_id", ledger.id).eq("status", "pending")
+      .or(`and(owner_id.eq.${user.id},shared_at.is.null),and(owner_id.neq.${user.id},shared_at.not.is.null)`),
     listPaymentMethods(db, ledger.id),
     getRecurringStatus(db, ledger.id, month, startDay).catch(() => []),
   ]);
@@ -35,7 +36,7 @@ export default async function HomePage() {
   const reserved = recurring.filter((r) => r.item.type === "expense" && !r.matchedTransactionId)
     .reduce((sum, r) => sum + Number(r.item.amount), futureExpense);
   const recent = toRows(posted.slice(0, 5), categories ?? [], members, user.id, methods ?? []);
-  const pendingCount = pending?.length ?? 0;
+  const pendingCount = pending ?? 0;
 
   // 결제일을 정해 둔 카드만 다음 카드값을 보여 준다
   const emptyPayment = posted.filter((t) => t.type === "expense" && !t.payment_method_id).length;
