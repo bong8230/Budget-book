@@ -74,6 +74,13 @@ it('skips notifications the owner chose to keep ignoring', async () => {
   expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(false);
   expect(mocks.notify).not.toHaveBeenCalled();
 });
+it('takes only money notices from KakaoTalk', async () => {
+  const kakao = (text: string) => post({ ...event, source: 'com.kakao.talk', source_name: '카카오톡', title: '동네 모임방', text });
+  await kakao('대출승인당일에 몇시쯤 될까요?');
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(false);
+  await kakao('홍길동님 입금 356원, 잔액 1,000원');
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(true);
+});
 it('bounds the streamed body and rejects oversized text', async () => {
   expect((await post({ ...event, text: '가'.repeat(10001) })).status).toBe(400);
   expect((await post({ ...event, images: [{ data_base64: 'x'.repeat(2 * 1024 * 1024) }] })).status).toBe(413);

@@ -12,6 +12,12 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.16.1",
+    date: "2026-12-21",
+    changes: ["카카오톡 알림은 금액과 입금·출금·이체·송금·결제·승인이 함께 적힌 것만 가져옴 (대화, 납부 예정 안내는 안 가져옴)"],
+    notice: { title: "카카오톡은 돈이 오간 알림만 가져와요", body: "단톡방 대화나 납부 예정 안내는 확인 대기에 안 들어와요." },
+  },
+  {
     version: "1.16.0",
     date: "2026-12-21",
     changes: [
