@@ -9,7 +9,8 @@ import { listCategories, listPaymentMethods, listCancelable, listPendingImports 
 import type { ImportItem } from "@/lib/db/types";
 import { cancelCandidates, isCancellation } from "@/lib/import/cancel";
 import { dayLabel, formatSigned, formatWon, todayIso } from "@/components/format";
-import { cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction, returnImportAction, shareImportAction } from "../actions";
+import { blockValue } from "@/lib/import/block";
+import { blockImportAction, cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction, returnImportAction, shareImportAction } from "../actions";
 
 export const metadata = { title: "확인 대기 · 우리집 가계부" };
 
@@ -19,10 +20,12 @@ const ERRORS: Record<string, string> = {
   share: "부탁 상태를 바꾸지 못했어요. 이미 처리된 내역인지 확인해주세요.",
   accept: "등록하지 못했어요. 이미 처리됐거나 금액·날짜를 읽지 못한 내역이면 ‘수정 후 등록’을 써주세요.",
   ignore: "무시 처리하지 못했어요. 다시 시도해주세요.",
+  block: "앞으로도 무시하도록 정하지 못했어요. 다시 시도해주세요.",
   cancel: "취소 처리하지 못했어요. 원래 내역이 바뀌었거나 이미 지워졌을 수 있어요.",
   merge: "합치지 못했어요. 대상 거래가 지워졌거나 이미 다른 내역과 합쳐졌을 수 있어요.",
 };
 const DONE: Record<string, string> = {
+  blocked: "앞으로 이런 알림은 확인 대기에 넣지 않아요. 설정 → 자동 가져오기에서 풀 수 있어요.",
   shared: "함께 쓰는 사람에게 등록을 부탁했어요.",
   unshared: "이제 이 내역은 나만 볼 수 있어요.",
   returned: "내역을 돌려줬어요. 이제 상대만 볼 수 있어요.",
@@ -249,6 +252,29 @@ function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreig
         </form>
       </div>
 
+      {!sender && !isCancel && (
+        <details className="mt-2">
+          <summary className="min-h-10 cursor-pointer content-center text-sm text-muted">앞으로도 무시하기</summary>
+          <div className="mt-1 grid gap-2 text-sm font-semibold">
+            {blockValue("sender", item.raw_text) && (
+              <form action={blockImportAction}>
+                <input type="hidden" name="importId" value={item.id} />
+                <input type="hidden" name="kind" value="sender" />
+                <button type="submit" className="min-h-10 w-full rounded-xl bg-surface-2 px-3 py-2 text-left">
+                  ‘{blockValue("sender", item.raw_text)}’에서 온 알림 전부
+                </button>
+              </form>
+            )}
+            <form action={blockImportAction}>
+              <input type="hidden" name="importId" value={item.id} />
+              <input type="hidden" name="kind" value="shape" />
+              <button type="submit" className="min-h-10 w-full rounded-xl bg-surface-2 px-3 py-2 text-left">
+                숫자만 다르고 문장이 같은 알림만
+              </button>
+            </form>
+          </div>
+        </details>
+      )}
       {!sender && (item.shared_at || (hasPartner && !isCancel)) && (
         <form action={item.shared_at ? returnImportAction : shareImportAction} className="mt-3 border-t border-line pt-2">
           <input type="hidden" name="importId" value={item.id} />

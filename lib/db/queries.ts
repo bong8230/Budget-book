@@ -103,6 +103,12 @@ export async function listImportShares(db: SupabaseClient, userId: string): Prom
   const { data } = await db.from('import_shares').select('payment_method_id').eq('owner_id', userId);
   return new Set((data ?? []).map((row) => row.payment_method_id as string));
 }
+export type ImportBlockRow = { id: string; kind: 'sender' | 'shape'; app_name: string | null; label: string; created_at: string };
+/** '앞으로도 무시'로 막은 내 알림. 최근 것이 위 */
+export async function listImportBlocks(db: SupabaseClient, ledgerId: string) {
+  const result = await db.from('import_blocks').select('id,kind,app_name,label,created_at').eq('ledger_id', ledgerId).order('created_at', { ascending: false });
+  return { data: result.data as ImportBlockRow[] | null, error: result.error };
+}
 export async function setImportSharing(db: SupabaseClient, methodId: string, share: boolean) { return db.rpc('set_import_sharing', { method_id: methodId, share }); }
 export const createTransaction = addTransaction;
 export const getMonthlyBudget = getBudget;

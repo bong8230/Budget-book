@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), touch: vi.fn(), notify: vi.fn(), autoShared: false }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), touch: vi.fn(), notify: vi.fn(), autoShared: false, blocks: [] as object[] }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/db/queries', () => ({
   listCategories: async () => ({ data: [] }), merchantCategoryHistory: async () => new Map(),
@@ -24,6 +24,7 @@ beforeEach(() => {
   mocks.from.mockImplementation((table: string) => {
     const data = table === 'device_tokens' ? { id: 'd', owner_id: 'u', ledger_id: 'l' }
       : table === 'imports' ? { auto_shared: mocks.autoShared }
+      : table === 'import_blocks' ? mocks.blocks
       : table === 'ledger_members' ? [{ user_id: 'u', display_name: '홍길동' }, { user_id: 'p', display_name: '짝' }]
       : table === 'payment_methods' ? [{ id: 'card', name: '', keywords: ['예시카드'], archived_at: null }] : [];
     const query = { data, select: () => query, eq: () => query, is: () => query, or: () => query, order: () => query,
@@ -61,6 +62,17 @@ it('ingests a notification with an image, confirms retries and reuses its dedupe
 it('confirms skipped events and preserves the legacy response', async () => {
   expect(await (await post({ ...event, message_type: 'sms', source: 'android', title: undefined, text: '안녕하세요' })).json()).toEqual(receipt);
   expect(await (await post({ source: 'sms', text: '안녕하세요' })).json()).toEqual({ status: 'skipped' });
+});
+it('skips notifications the owner chose to keep ignoring', async () => {
+  await post(event);
+  const app = mocks.rpc.mock.calls.find(([name]) => name === 'ingest_import')![1].app_value;
+  mocks.rpc.mockClear(); mocks.notify.mockClear();
+  mocks.blocks = [{ kind: 'shape', app_name: app, value: '카드 승인 행복 약국 #,#원' }];
+  const res = await post(event);
+  mocks.blocks = [];
+  expect(await res.json()).toEqual(receipt);
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(false);
+  expect(mocks.notify).not.toHaveBeenCalled();
 });
 it('bounds the streamed body and rejects oversized text', async () => {
   expect((await post({ ...event, text: '가'.repeat(10001) })).status).toBe(400);

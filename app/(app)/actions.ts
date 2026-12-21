@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { notifyLedger, notifyUsers } from "@/lib/push/notify";
 import { dayUrl, formatSigned, nowTime, todayIso } from "@/components/format";
 import { importTime, readPending } from "@/lib/import/parse";
+import { blockValue, importShape, isBlocked } from "@/lib/import/block";
 import { getAppContext } from "@/app/_lib/context";
 import {
   acceptImport,
@@ -395,6 +396,33 @@ export async function ignoreImportAction(formData: FormData) {
   if (error) redirect("/inbox?error=ignore");
   refreshAll();
   redirect("/inbox");
+}
+
+/** 이 알림을 무시하고, 앞으로 같은 곳(sender)이나 같은 문장(shape)의 알림도 받지 않는다. 대기 중인 같은 알림도 함께 무시한다 */
+export async function blockImportAction(formData: FormData) {
+  const importId = requiredId(formData, "importId");
+  const kind: "sender" | "shape" = formData.get("kind") === "sender" ? "sender" : "shape";
+  const { db, ledger, user } = await getAppContext();
+  const { data: item } = await db.from("imports").select("raw_text,app_name").eq("id", importId).eq("owner_id", user.id).eq("status", "pending").maybeSingle();
+  const value = item?.raw_text ? blockValue(kind, item.raw_text) : null;
+  if (!item?.raw_text || !value) redirect("/inbox?error=block");
+  const label = (kind === "sender" ? value : importShape(item.raw_text).replace(/#/g, "0")).slice(0, 200);
+  const { error } = await db.from("import_blocks").upsert({ ledger_id: ledger.id, kind, app_name: item.app_name ?? null, value, label }, { onConflict: "ledger_id,owner_id,kind,app_name,value", ignoreDuplicates: true });
+  if (error) redirect("/inbox?error=block");
+  const { data: pending } = await db.from("imports").select("id,raw_text,app_name").eq("ledger_id", ledger.id).eq("owner_id", user.id).eq("status", "pending");
+  const rule = [{ kind, app_name: item.app_name ?? null, value }];
+  for (const p of pending ?? []) if (p.id === importId || (p.raw_text && isBlocked(rule, p.app_name, p.raw_text))) await ignoreImport(db, p.id);
+  refreshAll();
+  redirect("/inbox?done=blocked");
+}
+
+/** '앞으로도 무시'를 푼다 */
+export async function unblockImportAction(formData: FormData) {
+  const blockId = requiredId(formData, "blockId");
+  const { db } = await getAppContext();
+  await db.from("import_blocks").delete().eq("id", blockId);
+  refreshAll();
+  redirect("/settings/import");
 }
 
 /** 내 폰에 온 결제 알림 한 건을 함께 쓰는 사람에게 부탁한다. 부탁한 건만 상대에게 보인다 */

@@ -426,6 +426,36 @@ test("규칙이 다음 알림에 자동 적용된다", async ({ page, context, b
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
 });
 
+test("앞으로도 무시를 고르면 같은 문장이나 같은 곳의 알림이 다시 들어오지 않는다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const bank = (n: number, what = "입금") => `행복저축은행\n홍길동님 ${what} ${n}원, 잔액 ${n}1,000원,결산이자.`;
+  await sendImport(page, bank(356));
+  await page.goto("/inbox");
+  let card = page.getByRole("listitem").filter({ hasText: "356원" });
+  await card.getByText("앞으로도 무시하기").click();
+  await card.getByRole("button", { name: "숫자만 다르고 문장이 같은 알림만" }).click();
+  await expect(page.getByText("앞으로 이런 알림은 확인 대기에 넣지 않아요.")).toBeVisible();
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+  expect((await sendImport(page, bank(412))).status).toBe("skipped");
+  expect((await sendImport(page, bank(500, "출금"))).status).toBe("pending");
+  await page.goto("/inbox");
+  card = page.getByRole("listitem").filter({ hasText: "500원" });
+  await card.getByText("앞으로도 무시하기").click();
+  await card.getByRole("button", { name: "‘행복저축은행’에서 온 알림 전부" }).click();
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+  expect((await sendImport(page, "행복저축은행\n다른 문장으로 출금 700원")).status).toBe("skipped");
+  expect((await sendImport(page, "다른은행\n출금 700원")).status).toBe("pending");
+  await page.goto("/settings/import");
+  const blocked = page.getByRole("region", { name: "무시하기로 한 알림" }).getByRole("listitem");
+  await expect(blocked).toHaveCount(2);
+  await blocked.filter({ hasText: "‘행복저축은행’에서 온 알림 전부" }).getByRole("button", { name: "풀기" }).click();
+  await expect(blocked).toHaveCount(1);
+  expect((await sendImport(page, "행복저축은행\n다른 문장으로 출금 800원")).status).toBe("pending");
+  await page.goto("/inbox");
+  for (const won of ["700원", "800원"]) await page.getByRole("listitem").filter({ hasText: won }).getByRole("button", { name: "무시", exact: true }).click();
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+});
+
 test("확인 대기에서 수정 후 등록할 때 시간을 바꿀 수 있다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   await sendImport(page, `신한카드 승인 1원 ${md} 18:20 E2E시간가게`);

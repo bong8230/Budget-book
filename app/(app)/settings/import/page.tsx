@@ -1,6 +1,7 @@
 import { getAppContext } from "@/app/_lib/context";
 import { PageHeader } from "@/components/page-header";
-import { listDeviceTokens } from "@/lib/db/queries";
+import { listDeviceTokens, listImportBlocks } from "@/lib/db/queries";
+import { ImportBlocks } from "./blocks";
 import { DeviceTokens, type DeviceRow } from "./device-tokens";
 import { ImportGuide } from "./import-guide";
 
@@ -8,7 +9,10 @@ export const metadata = { title: "자동 가져오기 · 우리집 가계부" };
 
 export default async function ImportSettingsPage() {
   const { db, ledger } = await getAppContext();
-  const { data: devices } = await listDeviceTokens(db, ledger.id);
+  const [{ data: devices }, blocks] = await Promise.all([
+    listDeviceTokens(db, ledger.id),
+    listImportBlocks(db, ledger.id),
+  ]);
   return (
     <>
       <PageHeader title="자동 가져오기" back="/settings?group=ledger" />
@@ -19,6 +23,7 @@ export default async function ImportSettingsPage() {
         <DeviceTokens ledgerId={ledger.id} initial={(devices ?? []) as DeviceRow[]} />
         <ImportGuide />
       </div>
+      <ImportBlocks items={blocks.data ?? []} loadFailed={Boolean(blocks.error)} />
     </>
   );
 }
