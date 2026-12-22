@@ -61,9 +61,9 @@ export async function POST(request: Request) {
   if (body.app !== undefined && (typeof body.app !== 'string' || body.app.length > 200)) return NextResponse.json({ error: 'Invalid app' }, { status: 400 });
   const receivedAt = body.received_at ? new Date(body.received_at as string) : new Date();
   const parsed = parseNotification(body.text, receivedAt, body.received_at !== undefined && body.source !== 'manual');
-  if (!/입금|출금|결제|승인|사용|취소/.test(body.text)) return success('skipped');
   // 카카오톡은 대화도 알림으로 온다. 돈이 오간 알림만 받는다
-  if (isKakao(typeof body.app === 'string' ? body.app : null) && !isKakaoMoney(body.text)) return success('skipped');
+  const wanted = isKakao(typeof body.app === 'string' ? body.app : null) ? isKakaoMoney(body.text) : /입금|출금|결제|승인|사용|취소/.test(body.text);
+  if (!wanted) return success('skipped');
   // 확인 대기에서 '앞으로도 무시'로 막은 알림. 못 읽으면 그냥 받는다
   const { data: blocks } = await db.from('import_blocks').select('kind,app_name,value').eq('ledger_id', device.ledger_id).eq('owner_id', device.owner_id);
   if (isBlocked((blocks ?? []) as ImportBlock[], typeof body.app === 'string' ? body.app : null, body.text)) return success('skipped');

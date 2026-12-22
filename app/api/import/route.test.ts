@@ -83,6 +83,13 @@ it('takes only money notices from KakaoTalk', async () => {
   await post({ ...event, source: 'com.kakao.talk', source_name: '카카오톡', title: '행복저축은행', text: '홍길동님 입금 356원, 잔액 1,000원' });
   expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(true);
 });
+it('takes KakaoTalk notices that only say 이체 or 송금', async () => {
+  for (const word of ['이체', '송금']) {
+    mocks.rpc.mockClear();
+    await post({ ...event, source: 'com.kakao.talk', source_name: '카카오톡', title: '행복은행', text: `50,000원 ${word} 완료` });
+    expect(mocks.rpc.mock.calls.some(([name]) => name === 'ingest_import')).toBe(true);
+  }
+});
 it('bounds the streamed body and rejects oversized text', async () => {
   expect((await post({ ...event, text: '가'.repeat(10001) })).status).toBe(400);
   expect((await post({ ...event, images: [{ data_base64: 'x'.repeat(2 * 1024 * 1024) }] })).status).toBe(413);
