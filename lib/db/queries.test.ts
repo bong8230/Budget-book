@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { listTransactions, listTransactionsRange, renameCategory, deleteCategory, countCategoryUsage, requestJoin, approveJoin, rejectJoin, getMyJoinRequest, listJoinRequests } from '@/lib/db/queries';
+import { listCardSpending, listTransactions, listTransactionsRange, renameCategory, deleteCategory, countCategoryUsage, requestJoin, approveJoin, rejectJoin, getMyJoinRequest, listJoinRequests } from '@/lib/db/queries';
 
 function makeClient(count: number, failAt?: number) {
   const rows = Array.from({ length: count }, (_, i) => ({ id: String(i) }));
@@ -19,6 +19,30 @@ describe('transaction pagination', () => {
     const { db, ranges } = makeClient(1005);
     expect((await listTransactions(db, 'ledger', '2026-11')).data).toHaveLength(1005);
     expect(ranges).toEqual([[0, 999], [1000, 1999]]);
+  });
+  it('adds up card spending past the first 1000 rows', async () => {
+    const ids = Array.from({ length: 1005 }, (_, i) => String(i + 1).padStart(5, '0'));
+    const client = (fail = false) => {
+      const rows = [...ids];
+      return { from() {
+        let after = '';
+        const builder = {
+          select() { return this; }, eq() { return this; }, in() { return this; }, gte() { return this; }, lte() { return this; }, order() { return this; },
+          gt(_: string, id: string) { after = id; return this; },
+          async limit(n: number) {
+            if (after && fail) return { data: null, error: { message: 'DB failure' } };
+            const data = rows.filter(id => id > after).slice(0, n).map(id => ({ id }));
+            rows.unshift('00000'); // 읽는 사이 다른 사람이 내역을 추가
+            return { data, error: null };
+          },
+        };
+        return builder;
+      } } as unknown as SupabaseClient;
+    };
+    const read = await listCardSpending(client(), 'ledger', ['card'], '2026-11-01', '2026-12-31');
+    expect(read.data?.map(row => row.id)).toEqual(ids);
+    const failing = await listCardSpending(client(true), 'ledger', ['card'], '2026-11-01', '2026-12-31');
+    expect(failing.data).toBeNull(); expect(failing.error).toBeTruthy();
   });
   it('does not return a partial list when another page fails', async () => {
     const { db } = makeClient(1200, 1000);

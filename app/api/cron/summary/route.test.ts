@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ sent: new Set<string>(), expense: 5000 }));
+const state = vi.hoisted(() => ({ rows: new Map<string, { sent_at: string; delivered_at: string | null }>(), expense: 5000 }));
 const notifyUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/push/notify", () => ({ notifyUsers }));
 vi.mock("@/lib/db/queries", () => ({
@@ -16,8 +16,21 @@ vi.mock("@supabase/supabase-js", () => ({
               in: async () => ({ data: [{ id: "l", month_start_day: 1, ledger_members: [{ user_id: "a" }, { user_id: "b" }] }], error: null }),
               eq: async () => ({ data: [{ id: "c", name: "식비" }], error: null }),
             },
-      insert: async (key: { month: string }) => (state.sent.has(key.month) ? { error: { code: "23505" } } : (state.sent.add(key.month), { error: null })),
-      delete: () => ({ match: async (key: { month: string }) => state.sent.delete(key.month) }),
+      insert: async (row: { month: string; sent_at: string }) => (state.rows.has(row.month) ? { error: { code: "23505" } } : (state.rows.set(row.month, { sent_at: row.sent_at, delivered_at: null }), { error: null })),
+      delete: () => ({ match: async (key: { month: string }) => state.rows.delete(key.month) }),
+      update: (values: object) => ({
+        match: (key: { month: string }) => {
+          const row = state.rows.get(key.month)!;
+          return {
+            is: () => ({ lt: (_: string, cutoff: string) => ({ select: async () => {
+              if (row.delivered_at || row.sent_at >= cutoff) return { data: [], error: null };
+              Object.assign(row, values);
+              return { data: [key], error: null };
+            } }) }),
+            then: (done: (r: { error: null }) => void) => { Object.assign(row, values); done({ error: null }); },
+          };
+        },
+      }),
     }),
   }),
 }));
@@ -27,7 +40,7 @@ import { GET } from "./route";
 const call = (secret = "s") => GET(new Request("http://x/api/cron/summary", { headers: { authorization: `Bearer ${secret}` } }));
 
 beforeEach(() => {
-  state.sent.clear();
+  state.rows.clear();
   state.expense = 5000;
   notifyUsers.mockReset().mockResolvedValue({ attempted: 2, failed: 0, expired: 0 });
   vi.stubEnv("CRON_SECRET", "s");
@@ -37,7 +50,7 @@ afterEach(() => vi.useRealTimers());
 
 it("새 달 첫날 지난달 결산을 모두에게 한 번만 보낸다", async () => {
   expect(await (await call()).json()).toEqual({ sent: 1, failed: 0 });
-  expect(notifyUsers).toHaveBeenCalledWith("l", ["a", "b"], { title: "12월 결산: 5,000원 썼어요", body: "가장 많이 쓴 곳은 식비 5,000원이에요.", url: "/reports?month=2026-12" });
+  expect(notifyUsers).toHaveBeenCalledWith("l", ["a", "b"], { title: "12월 결산: 5,000원 썼어요", body: "가장 많이 쓴 곳은 식비 5,000원이에요.", url: "/reports?month=2026-12", tag: "summary-2026-12" });
   expect(await (await call()).json()).toEqual({ sent: 0, failed: 0 });
   expect(notifyUsers).toHaveBeenCalledTimes(1);
 });
@@ -46,6 +59,15 @@ it("한 대에도 못 보내면 다음 날 다시 보낸다", async () => {
   expect((await call()).status).toBe(503);
   vi.setSystemTime(new Date("2027-01-02T00:10:00Z"));
   expect(await (await call()).json()).toEqual({ sent: 1, failed: 0 });
+});
+it("보내는 중에 서버가 멈췄으면 다음 날 다시 보내고, 지금 보내는 중이면 기다린다", async () => {
+  state.rows.set("2026-12-01", { sent_at: "2027-01-01T00:09:00.000Z", delivered_at: null });
+  expect(await (await call()).json()).toEqual({ sent: 0, failed: 0 });
+  vi.setSystemTime(new Date("2027-01-02T00:10:00Z"));
+  expect(await (await call()).json()).toEqual({ sent: 1, failed: 0 });
+  vi.setSystemTime(new Date("2027-01-03T00:10:00Z"));
+  expect(await (await call()).json()).toEqual({ sent: 0, failed: 0 });
+  expect(notifyUsers).toHaveBeenCalledTimes(1);
 });
 it("달 중간이거나 지출이 없거나 비밀값이 틀리면 보내지 않는다", async () => {
   expect((await call("x")).status).toBe(401);

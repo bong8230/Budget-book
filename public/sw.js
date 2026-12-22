@@ -29,7 +29,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
 });
 
-// 서버(app/api) 푸시 페이로드: { title, body, url }
+// 서버(app/api) 푸시 페이로드: { title, body, url, tag? }
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -44,6 +44,7 @@ self.addEventListener("push", (event) => {
         icon: "/icon/192",
         badge: "/icon/192",
         data: { url: data.url || "/" },
+        ...(data.tag ? { tag: data.tag } : {}),
       })
       // 열려 있는 알림 설정 화면에 도착을 알린다 (시험 알림 확인용)
       .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))

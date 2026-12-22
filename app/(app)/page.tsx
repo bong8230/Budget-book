@@ -45,7 +45,8 @@ export default async function HomePage() {
   const { data: cardSpending } = cards.length
     ? await listCardSpending(db, ledger.id, cards.map((c) => c.id), periods.map((b) => b.from).sort()[0], periods.map((b) => b.to).sort().at(-1)!)
     : { data: null };
-  const cardBills = cards
+  // 읽지 못했으면 0원으로 보이지 않게 숨긴다
+  const cardBills = (cardSpending ? cards : [])
     .flatMap((c) => c.billings.map((b) => ({ ...b, id: c.id, name: c.name, amount: billedAmount(cardSpending ?? [], c.id, b) })))
     .sort((a, b) => a.payOn.localeCompare(b.payOn) || a.name.localeCompare(b.name));
 

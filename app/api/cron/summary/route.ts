@@ -11,6 +11,8 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 /** 새 달의 첫날에 보낸다. 그날 실패하면 사흘째까지 다시 시도한다 */
 const SEND_DAYS = 3;
+/** 보내기 시작하고 이만큼 지나도 끝난 기록이 없으면 중간에 멈춘 것으로 본다 (maxDuration 보다 길게) */
+const STALE_MS = 10 * 60 * 1000;
 
 /** 매일 아침 실행. 가계부마다 달 시작일이 달라서, 한 달이 막 끝난 가계부에만 결산 알림을 보낸다 */
 export async function GET(request: Request) {
@@ -49,13 +51,24 @@ export async function GET(request: Request) {
       );
       if (!summary) continue;
       // 먼저 기록해 같은 달을 두 번 보내지 않는다. 한 대에도 못 보냈으면 지워서 내일 다시 시도한다
-      const claim = await db.from("monthly_summaries").insert(key);
-      if (claim.error?.code === "23505") continue;
-      if (claim.error) throw new Error("claim");
+      const now = Date.now();
+      const sentAt = new Date(now).toISOString();
+      const claim = await db.from("monthly_summaries").insert({ ...key, sent_at: sentAt });
+      if (claim.error?.code === "23505") {
+        // 이미 보냈거나 지금 보내는 중이면 넘어가고, 전에 보내다 멈춘 것이면 이어받는다
+        const retry = await db.from("monthly_summaries").update({ sent_at: sentAt }).match(key).is("delivered_at", null).lt("sent_at", new Date(now - STALE_MS).toISOString()).select("month");
+        if (retry.error) throw new Error("claim");
+        if (!retry.data?.length) continue;
+      } else if (claim.error) throw new Error("claim");
       const members = (ledger.ledger_members as { user_id: string }[]).map((m) => m.user_id);
-      const result = await notifyUsers(key.ledger_id, members, { ...summary, url: `/reports?month=${month}` }).catch(() => ({ attempted: 0, failed: 1, expired: 0 }));
-      if (result.attempted - result.failed - result.expired > 0) sent++;
-      else {
+      const result = await notifyUsers(key.ledger_id, members, { ...summary, url: `/reports?month=${month}`, tag: `summary-${month}` }).catch(() => ({ attempted: 0, failed: 1, expired: 0 }));
+      if (result.attempted - result.failed - result.expired > 0) {
+        sent++;
+        const done = { delivered_at: new Date().toISOString() };
+        const saved = await db.from("monthly_summaries").update(done).match(key);
+        // 끝까지 기록하지 못하면 내일 한 번 더 보내게 된다. 오류로 알린다
+        if (saved.error && (await db.from("monthly_summaries").update(done).match(key)).error) failed++;
+      } else {
         failed++;
         await db.from("monthly_summaries").delete().match(key);
       }

@@ -170,7 +170,17 @@ export async function listEmptyPayment(db: SupabaseClient, ledgerId: string, tod
 }
 /** 카드들의 기간 지출 (양 끝 포함) */
 export async function listCardSpending(db: SupabaseClient, ledgerId: string, methodIds: string[], from: string, to: string) {
-  return db.from('transactions').select('type,amount,occurred_on,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').in('payment_method_id', methodIds).gte('occurred_on', from).lte('occurred_on', to).limit(1000);
+  type Row = Pick<Transaction, 'id' | 'type' | 'amount' | 'occurred_on' | 'payment_method_id'>;
+  const all: Row[] = [];
+  for (;;) {
+    // 읽는 사이 내역이 늘거나 줄어도 겹치거나 빠지지 않게, 마지막으로 읽은 id 다음부터 읽는다
+    const last = all.at(-1)?.id;
+    const query = db.from('transactions').select('id,type,amount,occurred_on,payment_method_id').eq('ledger_id', ledgerId).eq('type', 'expense').in('payment_method_id', methodIds).gte('occurred_on', from).lte('occurred_on', to);
+    const { data, error } = await (last ? query.gt('id', last) : query).order('id').limit(1000);
+    if (error) return { data: null, error };
+    all.push(...(data ?? []) as Row[]);
+    if (!data || data.length < 1000) return { data: all, error: null };
+  }
 }
 export async function mergeImport(db: SupabaseClient, importId: string, transactionId: string) { return db.rpc('merge_import', { item_id: importId, target_transaction: transactionId }); }
 export async function listTransactionsRange(db: SupabaseClient, ledgerId: string, fromMonth: string, toMonth: string, startDay = 1) {

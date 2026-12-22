@@ -4,7 +4,7 @@ import { createClient as createAdmin } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { createClient } from '@/lib/db/server';
 
-export type PushPayload = { title: string; body: string; url: string; id?: string };
+export type PushPayload = { title: string; body: string; url: string; id?: string; /** 같은 tag 의 알림이 다시 오면 쌓지 않고 바꿔 보여 준다 */ tag?: string };
 /** expired: 만료돼서 지운 기기 수. 받지 못한 것이지만 서버 오류는 아니라 failed와 따로 센다 */
 export type PushResult = { attempted: number; failed: number; expired: number };
 
