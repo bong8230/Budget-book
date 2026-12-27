@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { shiftMonth, todayIso } from "@/components/format";
 import { listTransactionsRange } from "@/lib/db/queries";
-import { normalizeStartDay, periodOf, periodProgress } from "@/lib/period";
+import { normalizeStartDay, periodOf, periodProgress, periodRange } from "@/lib/period";
 import { notifyUsers } from "@/lib/push/notify";
 import { authorizedCron } from "@/lib/recurring/cron-auth";
 import { monthlySummary } from "@/lib/report/summary";
@@ -58,7 +58,13 @@ export async function GET(request: Request) {
         // 이미 보냈거나 지금 보내는 중이면 넘어가고, 전에 보내다 멈춘 것이면 이어받는다
         const retry = await db.from("monthly_summaries").update({ sent_at: sentAt }).match(key).is("delivered_at", null).lt("sent_at", new Date(now - STALE_MS).toISOString()).select("month");
         if (retry.error) throw new Error("claim");
-        if (!retry.data?.length) continue;
+        if (!retry.data?.length) {
+          // 달 시작일을 바꾸면 같은 이름의 달이 다시 끝난다. 이 달이 끝나기 전에 보낸 것은 바꾸기 전 기간의 결산이라 새로 보낸다
+          const ended = new Date(`${periodRange(month, startDay).end}T00:00:00+09:00`).toISOString();
+          const moved = await db.from("monthly_summaries").update({ sent_at: sentAt, delivered_at: null }).match(key).lt("sent_at", ended).select("month");
+          if (moved.error) throw new Error("claim");
+          if (!moved.data?.length) continue;
+        }
       } else if (claim.error) throw new Error("claim");
       const members = (ledger.ledger_members as { user_id: string }[]).map((m) => m.user_id);
       const result = await notifyUsers(key.ledger_id, members, { ...summary, url: `/reports?month=${month}`, tag: `summary-${month}` }).catch(() => ({ attempted: 0, failed: 1, expired: 0 }));

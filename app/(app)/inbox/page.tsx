@@ -5,12 +5,13 @@ import Link from "next/link";
 import { estimateWon, foreignAmount, foreignLabel } from "@/lib/import/foreign";
 import { importTime, readPending } from "@/lib/import/parse";
 import { getAppContext, memberName } from "@/app/_lib/context";
-import { listCategories, listPaymentMethods, listCancelable, listPendingImports } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listCancelable, listIgnoredImports, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
 import { cancelCandidates, isCancellation } from "@/lib/import/cancel";
 import { dayLabel, formatSigned, formatWon, todayIso } from "@/components/format";
 import { blockValue } from "@/lib/import/block";
 import { blockImportAction, cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction, returnImportAction, shareImportAction } from "../actions";
+import { IgnoredImports } from "./ignored";
 
 export const metadata = { title: "확인 대기 · 우리집 가계부" };
 
@@ -20,12 +21,15 @@ const ERRORS: Record<string, string> = {
   share: "부탁 상태를 바꾸지 못했어요. 이미 처리된 내역인지 확인해주세요.",
   accept: "등록하지 못했어요. 이미 처리됐거나 금액·날짜를 읽지 못한 내역이면 ‘수정 후 등록’을 써주세요.",
   ignore: "무시 처리하지 못했어요. 다시 시도해주세요.",
+  restore: "되돌리지 못했어요. 이미 되돌렸거나 30일이 지난 알림일 수 있어요.",
   block: "앞으로도 무시하도록 정하지 못했어요. 다시 시도해주세요.",
   cancel: "취소 처리하지 못했어요. 원래 내역이 바뀌었거나 이미 지워졌을 수 있어요.",
   merge: "합치지 못했어요. 대상 거래가 지워졌거나 이미 다른 내역과 합쳐졌을 수 있어요.",
 };
 const DONE: Record<string, string> = {
   blocked: "앞으로 이런 알림은 확인 대기에 넣지 않아요. 설정 → 자동 가져오기에서 풀 수 있어요.",
+  restored: "확인 대기로 되돌렸어요.",
+  restoredBlocked: "확인 대기로 되돌렸어요. ‘앞으로도 무시’는 그대로라서 새 알림은 계속 무시해요. 설정 → 자동 가져오기에서 풀 수 있어요.",
   shared: "함께 쓰는 사람에게 등록을 부탁했어요.",
   unshared: "이제 이 내역은 나만 볼 수 있어요.",
   returned: "내역을 돌려줬어요. 이제 상대만 볼 수 있어요.",
@@ -38,10 +42,11 @@ const DONE: Record<string, string> = {
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; suggest?: string; cat?: string }> }) {
   const { error, done, suggest, cat } = await searchParams;
   const { db, ledger, user, members } = await getAppContext();
-  const [{ data }, { data: categories }, { data: methods }] = await Promise.all([
+  const [{ data }, { data: categories }, { data: methods }, ignored] = await Promise.all([
     listPendingImports(db, ledger.id),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    listIgnoredImports(db, ledger.id, user.id),
   ]);
   const pending = (data ?? []) as ImportItem[];
   const mine = pending.filter((item) => item.owner_id === user.id);
@@ -127,6 +132,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           ))}
         </ul>
       )}
+
+      <IgnoredImports items={ignored.data ?? []} loadFailed={Boolean(ignored.error)} />
     </div>
   );
 }

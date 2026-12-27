@@ -167,3 +167,44 @@ it('applies to waiting items when switched, but leaves returned and asked ones a
   await signIn(partner);
   expect([await visible(waiting), await visible(asked)]).toEqual([false, true]);
 });
+
+it('lets only the receiver bring back an ignored notification', async () => {
+  const restore = (id: string) => db.query('select public.restore_import($1)', [id]);
+  const id = await addImport('승인 4,500원', 'expense');
+  await expect(restore(id)).rejects.toThrow('Not restorable');
+  await share(id, true);
+  await resolve(id, 'ignore');
+  for (const other of [partner, outsider]) {
+    await signIn(other);
+    await expect(restore(id)).rejects.toThrow('Access denied');
+  }
+  await signIn(sender);
+  await restore(id);
+  expect((await db.query('select status,processed_at,shared_at from public.imports where id=$1', [id])).rows).toEqual([{ status: 'pending', processed_at: null, shared_at: null }]);
+  expect(await resolve(id, 'accept')).toBeTruthy();
+  await expect(restore(id)).rejects.toThrow('Not restorable');
+
+  const old = await addImport('승인 5,000원', 'expense', 5000);
+  await resolve(old, 'ignore');
+  await db.exec('reset role');
+  await db.query('update public.imports set raw_text=null where id=$1', [old]);
+  await signIn(sender);
+  await expect(restore(old)).rejects.toThrow('Not restorable');
+});
+
+it('brings back a shared card notification to the partner only while the card is still shared', async () => {
+  const card = (await db.query<{ id: string }>("insert into public.payment_methods(ledger_id,name,kind) values ($1,'카드','card') returning id", [ledger])).rows[0].id;
+  const id = await addImport('승인 4,500원', 'expense');
+  await db.exec('reset role');
+  await db.query('update public.imports set payment_method_id=$2 where id=$1', [id, card]);
+  await signIn(sender);
+  const seen = async () => { await signIn(partner); const v = await visible(id); await signIn(sender); return v; };
+  await db.query('select public.set_import_sharing($1,true)', [card]);
+  await resolve(id, 'ignore');
+  await db.query('select public.restore_import($1)', [id]);
+  expect(await seen()).toBe(true);
+  await resolve(id, 'ignore');
+  await db.query('select public.set_import_sharing($1,false)', [card]);
+  await db.query('select public.restore_import($1)', [id]);
+  expect(await seen()).toBe(false);
+});

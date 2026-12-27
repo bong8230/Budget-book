@@ -27,6 +27,7 @@ import {
   deleteRule,
   generateDueRecurring,
   ignoreImport,
+  restoreImport,
   listCategories,
   listPaymentMethods,
   listRules,
@@ -396,6 +397,20 @@ export async function ignoreImportAction(formData: FormData) {
   if (error) redirect("/inbox?error=ignore");
   refreshAll();
   redirect("/inbox");
+}
+
+/** 실수로 무시한 알림을 확인 대기로 되돌린다. '앞으로도 무시'는 그대로 두고 알려만 준다 */
+export async function restoreImportAction(formData: FormData) {
+  const importId = requiredId(formData, "importId");
+  const { db, ledger, user } = await getAppContext();
+  const { error } = await restoreImport(db, importId);
+  if (error) redirect("/inbox?error=restore");
+  const [{ data: item }, { data: blocks }] = await Promise.all([
+    db.from("imports").select("raw_text,app_name").eq("id", importId).maybeSingle(),
+    db.from("import_blocks").select("kind,app_name,value").eq("ledger_id", ledger.id).eq("owner_id", user.id),
+  ]);
+  refreshAll();
+  redirect(`/inbox?done=${item?.raw_text && isBlocked(blocks ?? [], item.app_name, item.raw_text) ? "restoredBlocked" : "restored"}`);
 }
 
 /** 이 알림을 무시하고, 앞으로 같은 곳(sender)이나 같은 문장(shape)의 알림도 받지 않는다. 대기 중인 같은 알림도 함께 무시한다 */

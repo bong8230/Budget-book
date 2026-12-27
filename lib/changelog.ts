@@ -12,6 +12,15 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.17.0",
+    date: "2026-12-28",
+    changes: [
+      "확인 대기 아래에서 최근 무시한 알림 10개를 보고 복구할 수 있음",
+      "달 시작일을 바꾼 뒤 첫 한 달 결산 알림이 빠지던 문제를 고침",
+    ],
+    notice: { title: "실수로 무시한 알림을 복구할 수 있어요", body: "확인 대기 맨 아래 ‘최근 무시한 알림’에서 복구를 눌러주세요." },
+  },
+  {
     version: "1.16.4",
     date: "2026-12-22",
     changes: [

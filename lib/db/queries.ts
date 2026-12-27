@@ -109,6 +109,18 @@ export async function listImportBlocks(db: SupabaseClient, ledgerId: string) {
   const result = await db.from('import_blocks').select('id,kind,app_name,label,created_at').eq('ledger_id', ledgerId).order('created_at', { ascending: false });
   return { data: result.data as ImportBlockRow[] | null, error: result.error };
 }
+export type IgnoredImport = Pick<ImportItem, 'id' | 'merchant' | 'amount' | 'type' | 'occurred_on' | 'raw_text' | 'app_name'>;
+/** 내가 최근에 무시한 알림 10개. 원문이 지워진 것은 되돌릴 수 없어 뺀다 */
+export async function listIgnoredImports(db: SupabaseClient, ledgerId: string, userId: string) {
+  const result = await db.from('imports').select('*').eq('ledger_id', ledgerId).eq('owner_id', userId).eq('status', 'ignored').not('raw_text', 'is', null).order('processed_at', { ascending: false }).limit(10);
+  const data = (result.data as ImportItem[] | null)?.map((item): IgnoredImport => {
+    if (isCancellation(item.raw_text)) return item;
+    const { merchant, day, type, amount } = readPending(item);
+    return { ...item, merchant, occurred_on: day, type, amount };
+  });
+  return { data: data ?? null, error: result.error };
+}
+export async function restoreImport(db: SupabaseClient, id: string) { return db.rpc('restore_import', { item_id: id }); }
 export async function setImportSharing(db: SupabaseClient, methodId: string, share: boolean) { return db.rpc('set_import_sharing', { method_id: methodId, share }); }
 export const createTransaction = addTransaction;
 export const getMonthlyBudget = getBudget;

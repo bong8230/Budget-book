@@ -426,6 +426,35 @@ test("규칙이 다음 알림에 자동 적용된다", async ({ page, context, b
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
 });
 
+test("무시한 알림을 확인 대기로 복구해 등록한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const merchant = "E2E복구문구점";
+  expect((await sendImport(page, `신한카드 승인 2,731원 ${md} 11:20 ${merchant}`)).status).toBe("pending");
+  await page.goto("/inbox");
+  const row = page.getByRole("listitem").filter({ hasText: merchant });
+  await row.getByRole("button", { name: "무시", exact: true }).click();
+  const summary = page.locator("summary").filter({ hasText: /^최근 무시한 알림 \d+개$/ });
+  await expect(summary).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await summary.click();
+  await row.getByRole("button", { name: "복구", exact: true }).click();
+  await expect(page.getByText("확인 대기로 되돌렸어요.", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
+
+  await page.goto(todayUrl);
+  const entry = page.getByRole("link", { name: new RegExp(merchant) });
+  await expect(entry).toContainText("2,731원");
+  const href = await entry.getAttribute("href");
+  expect(href).toMatch(/^\/transactions\/[\da-f-]{36}(?:\?|$)/);
+  const id = href!.split("/")[2].split("?")[0];
+  const db = admin();
+  const imported = await db.from("imports").delete().eq("transaction_id", id).eq("owner_id", alice.id).select("id");
+  expect(imported.data).toHaveLength(1);
+  const removed = await db.from("transactions").delete().eq("id", id).eq("created_by", alice.id).select("id");
+  expect(removed.data).toEqual([{ id }]);
+});
+
 test("앞으로도 무시를 고르면 같은 문장이나 같은 곳의 알림이 다시 들어오지 않는다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   const bank = (n: number, what = "입금") => `행복저축은행\n홍길동님 ${what} ${n}원, 잔액 ${n}1,000원,결산이자.`;
@@ -708,7 +737,7 @@ test("배우자가 초대로 합류하면 거래는 보이고 남의 확인 대�
   await expect(page.getByText("확인할 내역이 없어요.")).toBeVisible();
   await askerPage.goto("/inbox");
   await askerPage.getByRole("listitem").filter({ hasText: "6,600원" }).getByRole("button", { name: "무시" }).click();
-  await expect(askerPage.getByText("6,600원")).toHaveCount(0);
+  await expect(askerPage.getByRole("listitem").filter({ hasText: "6,600원" })).toHaveCount(0);
   await asker.close();
 
   // 초대 링크는 한 번만 쓸 수 있다

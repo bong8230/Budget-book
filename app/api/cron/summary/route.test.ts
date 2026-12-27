@@ -22,6 +22,11 @@ vi.mock("@supabase/supabase-js", () => ({
         match: (key: { month: string }) => {
           const row = state.rows.get(key.month)!;
           return {
+            lt: (_: string, cutoff: string) => ({ select: async () => {
+              if (row.sent_at >= cutoff) return { data: [], error: null };
+              Object.assign(row, values);
+              return { data: [key], error: null };
+            } }),
             is: () => ({ lt: (_: string, cutoff: string) => ({ select: async () => {
               if (row.delivered_at || row.sent_at >= cutoff) return { data: [], error: null };
               Object.assign(row, values);
@@ -66,6 +71,13 @@ it("보내는 중에 서버가 멈췄으면 다음 날 다시 보내고, 지금 
   vi.setSystemTime(new Date("2027-01-02T00:10:00Z"));
   expect(await (await call()).json()).toEqual({ sent: 1, failed: 0 });
   vi.setSystemTime(new Date("2027-01-03T00:10:00Z"));
+  expect(await (await call()).json()).toEqual({ sent: 0, failed: 0 });
+  expect(notifyUsers).toHaveBeenCalledTimes(1);
+});
+it("달 시작일을 바꿔 같은 달이 다시 끝나면 그 결산도 한 번 보낸다", async () => {
+  state.rows.set("2026-12-01", { sent_at: "2026-12-25T00:35:48.000Z", delivered_at: "2026-12-25T00:35:48.900Z" });
+  expect(await (await call()).json()).toEqual({ sent: 1, failed: 0 });
+  vi.setSystemTime(new Date("2027-01-02T00:10:00Z"));
   expect(await (await call()).json()).toEqual({ sent: 0, failed: 0 });
   expect(notifyUsers).toHaveBeenCalledTimes(1);
 });
