@@ -24,7 +24,7 @@ function scheduleLabel(item: RecurringItem) {
         ? `매년 ${start.getUTCMonth() + 1}월 ${start.getUTCDate()}일`
         : `매달 ${item.day_of_month === 31 ? "말" : item.day_of_month}일`;
   const end = item.end_date ? ` · ${item.end_date.slice(2).replaceAll("-", ".")}까지` : item.max_count ? ` · ${item.max_count}회` : "";
-  return base + end;
+  return base + end + (item.shift_holidays ? " · 쉬는 날이면 다음 평일" : "");
 }
 
 const ERRORS: Record<string, string> = {

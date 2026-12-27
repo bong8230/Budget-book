@@ -4,6 +4,8 @@ import { useActionState, useEffect, useState } from "react";
 import { suggestForMemo, usualMemo } from "@/lib/categorize/memo";
 import { evaluate, formatExpression, pressKey, type CalcKey } from "@/lib/calc";
 import { formatWon, nowTime, todayIso } from "./format";
+import { TimePicker } from "./time-picker";
+import type { TimeInput } from "@/lib/time-input";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
 export type PaymentOption = { id: string; name: string; kind: "card" | "account" | "cash" };
@@ -38,6 +40,7 @@ type Props = {
   allowPlans?: boolean;
   /** 시간 칸을 보일지 */
   allowTime?: boolean;
+  timeMode?: TimeInput;
   /** 오늘 내역이면 지금 시간을 미리 넣는다 */
   fillTime?: boolean;
   /** 지출내역·메모별로 전에 고른 카테고리 (memoHistory 의 결과) */
@@ -77,7 +80,7 @@ const FIELD = "h-9 bg-transparent text-right";
 // 오른쪽 정렬이라 커서가 예시 글자 뒤에 선다. 누르면 예시를 감추고, 크롬이 붙이는 추천 목록 화살표도 없앤다 (추천은 그대로 뜬다)
 const TEXT_FIELD = "h-9 w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted/60 focus:placeholder:text-transparent [&::-webkit-calendar-picker-indicator]:hidden!";
 
-export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, fillTime = false, memoCategories, titles }: Props) {
+export function TransactionForm({ categories, paymentMethods = [], initial, submitLabel = "저장", action, hidden, allowPlans = false, allowTime = false, timeMode = "digits", fillTime = false, memoCategories, titles }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState<TransactionFormValues["type"]>(initial?.type ?? "expense");
   // "12000+3500" 같은 식. 금액은 늘 계산한 결과다
@@ -343,24 +346,7 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
           <input id="occurredOn" name="occurredOn" type="date" required value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={FIELD} />
         </Field>
         {allowTime && effectivePlan === "once" && (
-          <Field id="occurredTime" label="시간">
-            {(
-              [
-                ["모름", () => ""],
-                ["지금", nowTime],
-              ] as const
-            ).map(([label, value]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => pickTime(value())}
-                className="h-8 rounded-full border border-line px-3 text-muted active:bg-surface-2"
-              >
-                {label}
-              </button>
-            ))}
-            <input id="occurredTime" name="occurredTime" type="time" value={time} onChange={(e) => pickTime(e.target.value)} className={FIELD} />
-          </Field>
+          <TimePicker mode={timeMode} value={time} onChange={pickTime} />
         )}
         {paymentMethods.length > 0 && (
           <Field id="paymentMethod" label="결제수단">

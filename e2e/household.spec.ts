@@ -27,6 +27,16 @@ async function typeAmount(page: Page, digits: string) {
   for (const ch of digits) await page.getByRole("button", { name: ch, exact: true }).click();
 }
 
+async function typeTime(page: Page, time: string) {
+  await page.getByRole("button", { name: /^시간 변경/ }).click();
+  const sheet = page.getByRole("dialog", { name: "숫자로 치기" });
+  for (const digit of time.replace(":", "")) {
+    await sheet.getByRole("button", { name: digit, exact: true }).click();
+  }
+  await sheet.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(sheet).toBeHidden();
+}
+
 async function swipe(page: Page, x: number, y: number, dx: number, dy = 0) {
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -496,7 +506,7 @@ test("확인 대기에서 수정 후 등록할 때 시간을 바꿀 수 있다",
   await expect(card).toContainText("18:20");
   await card.getByRole("link", { name: "수정 후 등록" }).click();
   await expect(page.locator("#occurredTime")).toHaveValue("18:20");
-  await page.locator("#occurredTime").fill("17:45");
+  await typeTime(page, "17:45");
   await page.getByRole("radio", { name: "이체" }).click(); // 뒤 테스트의 지출 합계를 바꾸지 않는다
   await page.getByRole("button", { name: "등록", exact: true }).click();
   await expect(page).toHaveURL(/\/inbox(\?|$)/);
@@ -898,7 +908,7 @@ test("내역에 시간을 정하면 목록에 보이고 늦은 시간이 위로 
     await expect(page.locator("#occurredTime")).toHaveValue(/^\d{2}:\d{2}$/); // 오늘이면 지금 시간이 들어 있다
     await page.getByRole("button", { name: "5", exact: true }).click();
     await page.getByLabel("지출내역").fill(memo);
-    await page.locator("#occurredTime").fill(time);
+    await typeTime(page, time);
     await page.getByRole("button", { name: "저장" }).click();
     await expect(page.getByRole("link", { name: new RegExp(memo) })).toContainText(time);
   }
@@ -914,6 +924,32 @@ test("내역에 시간을 정하면 목록에 보이고 늦은 시간이 위로 
   await page.goto("/transactions/new");
   await page.getByRole("button", { name: "어제" }).click();
   await expect(page.locator("#occurredTime")).toHaveValue("");
+});
+
+test("화면 설정에서 고른 시간 입력 방식을 쓰고 뒤로 가면 초안을 버린다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  for (const mode of ["눌러서 고르기", "돌려서 고르기"]) {
+    await page.goto("/settings/display");
+    const group = page.getByRole("radiogroup", { name: "시간 입력 방식" });
+    await group.getByRole("radio", { name: mode }).check();
+    await expect(group).toHaveAttribute("aria-busy", "false");
+    await page.reload();
+    await expect(group.getByRole("radio", { name: mode })).toBeChecked();
+    await page.goto("/transactions/new");
+    await expect(page.locator("#occurredTime")).toHaveValue(/^\d{2}:\d{2}$/);
+    const before = await page.locator("#occurredTime").inputValue();
+    await page.getByRole("button", { name: /^시간 변경/ }).click();
+    const sheet = page.getByRole("dialog", { name: mode });
+    if (mode === "눌러서 고르기") {
+      await sheet.getByRole("button", { name: "1분 뒤로" }).click();
+    } else {
+      await sheet.getByRole("spinbutton", { name: "분" }).press("Home");
+    }
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(/\/transactions\/new$/);
+    await expect(page.locator("#occurredTime")).toHaveValue(before);
+  }
 });
 
 test("반복 결제 추천에서 아닌 항목을 빼고 다시 넣을 수 있다", async ({ page, context, baseURL }) => {
@@ -935,6 +971,37 @@ test("반복 결제 추천에서 아닌 항목을 빼고 다시 넣을 수 있�
   await box.getByRole("button", { name: /다시 추천/ }).click();
   await expect(box.getByRole("button", { name: "E2E추천 반복 결제 아니에요" })).toBeVisible();
   await db.from("transactions").delete().in("id", added!.map((row) => row.id));
+});
+
+test("반복에서 ‘쉬는 날이면 다음 평일로’를 켜면 토요일 결제가 평일로 옮겨진다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const now = Date.now() + 9 * 3600_000;
+  const saturday = new Date(now + ((6 - new Date(now).getUTCDay() + 7) % 7 || 7) * 86400_000).toISOString().slice(0, 10);
+  const paidOn = async () => {
+    const { data } = await admin().from("transactions").select("occurred_on").eq("created_by", alice.id).eq("merchant", "E2E토요보험").order("occurred_on");
+    return data!.map((row) => row.occurred_on as string);
+  };
+  await page.goto("/recurring");
+  await page.getByLabel("이름").fill("E2E토요보험");
+  await page.getByLabel("금액").fill("3");
+  await page.getByLabel("시작일").fill(saturday);
+  await page.getByLabel("미리 등록").selectOption("1");
+  let saved = page.waitForEvent("load"); // 저장하면 화면을 새로 연다
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  await saved;
+  expect((await paidOn())[0]).toBe(saturday);
+  await page.getByRole("link", { name: "E2E토요보험 수정" }).click();
+  await expect(page.getByRole("heading", { name: "‘E2E토요보험’ 수정" })).toBeVisible(); // 목록 화면에도 같은 폼이 있다
+  await page.getByLabel("쉬는 날이면 다음 평일로").check();
+  saved = page.waitForEvent("load");
+  await page.getByRole("button", { name: "수정 저장" }).click();
+  await saved;
+  await expect.poll(async () => (await paidOn())[0] > saturday).toBe(true);
+  const moved = await paidOn();
+  for (const day of moved) expect([0, 6]).not.toContain(new Date(`${day}T00:00:00Z`).getUTCDay());
+  await expect(page.getByRole("region", { name: "등록된 반복" }).getByRole("listitem").filter({ hasText: "E2E토요보험" })).toContainText("쉬는 날이면 다음 평일");
+  await admin().from("recurring_items").delete().eq("name", "E2E토요보험");
+  expect(await paidOn()).toEqual([]);
 });
 
 test("CSV 내보내기는 엑셀 호환 형식이다", async ({ page, context, baseURL }) => {

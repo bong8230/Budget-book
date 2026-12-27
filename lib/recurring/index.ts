@@ -31,7 +31,7 @@ export type SkippedDate = { recurring_item_id: string; occurred_on: string; move
 export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string, startDay = 1, skipped: SkippedDate[] = []): RecurringStatus[] {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Expected YYYY-MM');
   const { from, to } = periodRange(month, startDay);
-  return items.filter(item => item.active).flatMap(item => dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).flatMap(dueDate => {
+  return items.filter(item => item.active).flatMap(item => [...carriedOver(item, transactions, from, to, skipped), ...dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).flatMap(dueDate => {
     const skip = skipped.find(s => s.recurring_item_id === item.id && s.occurred_on === dueDate);
     const keyword = normalized(item.keyword);
     const nextWeek = new Date(`${dueDate}T00:00:00Z`); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
@@ -43,7 +43,16 @@ export function recurringStatus(items: RecurringItem[], transactions: Transactio
     });
     if (skip && !match) return []; // 지웠거나 다른 달로 옮긴 회차
     return { item, dueDate, matchedTransactionId: match?.id ?? null, matchedOn: match?.occurred_on ?? null, matchedAmount: match ? Number(match.amount) : null };
-  }));
+  })]);
+}
+/** 지난달이 결제일이었는데 이번 달로 밀린 내역. 이번 달에 나가는 돈이라 이번 달에 센다 */
+function carriedOver(item: RecurringItem, transactions: Transaction[], from: string, to: string, skipped: SkippedDate[]): RecurringStatus[] {
+  return transactions.filter(tx => tx.recurring_item_id === item.id && tx.occurred_on >= from && tx.occurred_on <= to).flatMap(tx => {
+    const moves = skipped.filter(s => s.recurring_item_id === item.id && s.moved_transaction === tx.id).map(s => s.occurred_on).sort();
+    // 이번 달 회차에서 옮긴 것은 그 회차로 센다
+    if (!moves.length || moves[0] >= from || dueDates(item, from, to).some(due => moves.includes(due))) return [];
+    return [{ item, dueDate: moves[0], matchedTransactionId: tx.id, matchedOn: tx.occurred_on, matchedAmount: Number(tx.amount) }];
+  });
 }
 export function recurringSuggestions(transactions: Transaction[], items: RecurringItem[], months: string[]): RecurringSuggestion[] {
   const groups = new Map<string, Transaction[]>();

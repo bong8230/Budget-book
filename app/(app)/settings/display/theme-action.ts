@@ -2,6 +2,12 @@
 
 import { cookies } from "next/headers";
 import { DESIGN_COOKIE, isTheme, parseDesign, THEME_COOKIE, type Design, type Theme } from "@/lib/theme";
+import { parseTimeInput, TIME_INPUT_COOKIE, type TimeInput } from "@/lib/time-input";
+
+export async function saveTimeInput(value: TimeInput) {
+  if (parseTimeInput(value) !== value) throw new Error("지원하지 않는 시간 입력 방식입니다.");
+  await savePreference(TIME_INPUT_COOKIE, value);
+}
 
 export async function saveTheme(theme: Theme) {
   if (!isTheme(theme)) throw new Error("지원하지 않는 화면 테마입니다.");

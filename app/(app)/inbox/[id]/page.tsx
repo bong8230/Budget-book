@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { parseTimeInput, TIME_INPUT_COOKIE } from "@/lib/time-input";
 import { notFound } from "next/navigation";
 import { getAppContext, memberName } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
@@ -45,6 +47,7 @@ export default async function ReviewImportPage({ params }: { params: Promise<{ i
         hidden={{ importId: item.id, merchant: merchant ?? "" }}
         submitLabel="등록"
         allowTime
+        timeMode={parseTimeInput((await cookies()).get(TIME_INPUT_COOKIE)?.value)}
         initial={{
           type: type ?? "expense",
           amount: Number(amount ?? won ?? 0),

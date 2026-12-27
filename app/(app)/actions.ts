@@ -725,6 +725,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
     max_count: maxCount,
     auto_create: autoCreate,
     ahead_months: ahead,
+    shift_holidays: autoCreate && formData.get("shiftHolidays") === "on",
   };
   const { error } = id ? await updateRecurring(ctx.db, id, values) : await addRecurring(ctx.db, { ledger_id: ctx.ledger.id, ...values });
   if (error) return { error: "저장하지 못했어요" };

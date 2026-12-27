@@ -93,6 +93,15 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
           </select>
         </Field>
       )}
+      {auto && (
+        <div>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" name="shiftHolidays" defaultChecked={values?.shift_holidays ?? false} aria-describedby="rc-shift-hint" className="size-4 accent-[var(--accent)]" />
+            쉬는 날이면 다음 평일로
+          </label>
+          <p id="rc-shift-hint" className="text-xs text-muted">토·일·공휴일에는 빠지지 않는 통장 자동이체에 켜세요. 쉬는 날에도 결제되는 카드 구독은 끄세요.</p>
+        </div>
+      )}
       <p className="text-xs text-muted">시작일이 지난 날짜여도 오늘부터 등록해요. 횟수는 시작일부터 세요.</p>
       <Field label="종류" htmlFor="rc-type">
         <select id="rc-type" name="type" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>

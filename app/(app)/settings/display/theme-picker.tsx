@@ -1,8 +1,10 @@
 "use client";
 
+import { timeInputs, timeInputLabels, type TimeInput } from "@/lib/time-input";
+
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { designLabels, designs, themeBackgrounds, themeLabels, themes, type Design, type Theme } from "@/lib/theme";
-import { saveDesign, saveTheme } from "./theme-action";
+import { saveDesign, saveTheme, saveTimeInput } from "./theme-action";
 
 const systemPreview = `linear-gradient(120deg, ${themeBackgrounds.light} 50%, ${themeBackgrounds.dark} 50%)`;
 
@@ -26,6 +28,11 @@ export function ThemePicker({ current }: { current: Theme }) {
       )}
     />
   );
+}
+
+export function TimeInputPicker({ current }: { current: TimeInput }) {
+  return <PreferenceGroup title="시간 입력 방식" name="time-input" current={current} options={timeInputs}
+    save={saveTimeInput} renderOption={(value) => timeInputLabels[value]} />;
 }
 
 export function DesignPicker({ current }: { current: Design }) {

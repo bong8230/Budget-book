@@ -221,6 +221,9 @@ function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreig
           <p className="tabular mt-0.5 text-xs text-muted">
             {dayLabel(dup.occurred_on)} · {entryParts(dup).title || "이름 없음"} · {formatWon(Number(dup.amount))}
           </p>
+          {dup.recurring_item_id && day && day !== dup.occurred_on && (
+            <p className="mt-0.5 text-xs text-muted">미리 등록한 반복 결제예요. 합치면 날짜가 {dayLabel(day)}로 바뀌어요.</p>
+          )}
           <form action={mergeImportAction} className="mt-2">
             <input type="hidden" name="importId" value={item.id} />
             <input type="hidden" name="transactionId" value={dup.id} />

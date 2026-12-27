@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { parseTimeInput, TIME_INPUT_COOKIE } from "@/lib/time-input";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAppContext, memberName } from "@/app/_lib/context";
@@ -62,6 +64,7 @@ export default async function EditTransactionPage({
         paymentMethods={toPaymentOptions(methods ?? [])}
         action={updateTransactionAction}
         allowTime
+        timeMode={parseTimeInput((await cookies()).get(TIME_INPUT_COOKIE)?.value)}
         hidden={{ id: tx.id }}
         memoCategories={memoHistory(memos ?? [])}
         titles={titleHistory(memos ?? [])}

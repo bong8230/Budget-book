@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { parseTimeInput, TIME_INPUT_COOKIE } from "@/lib/time-input";
 import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
 import { memoHistory, titleHistory } from "@/lib/categorize/memo";
@@ -48,6 +50,7 @@ export default async function NewTransactionPage({ searchParams }: { searchParam
         action={createTransactionAction}
         allowPlans={!item}
         allowTime
+        timeMode={parseTimeInput((await cookies()).get(TIME_INPUT_COOKIE)?.value)}
         fillTime
         memoCategories={memoHistory(memos ?? [])}
         titles={titleHistory(memos ?? [])}

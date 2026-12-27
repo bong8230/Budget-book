@@ -26,4 +26,14 @@ describe('recurring due dates', () => {
     const statuses = recurringStatus([week], [moved], '2024-01', 1, skips);
     expect(statuses.map(r => [r.dueDate, r.matchedOn])).toEqual([['2024-01-01',null],['2024-01-08','2024-01-09'],['2024-01-22',null],['2024-01-29',null]]);
   });
+  it('counts an occurrence carried over a month end in the month it is paid', () => {
+    const rent = item({ id:'rent', active:true, start_date:'2027-01-31', day_of_month:31, keyword:'월세', amount:100, type:'expense' });
+    const paid = { id:'tx', occurred_on:'2027-02-01', type:'expense', amount:100, recurring_item_id:'rent' } as Transaction;
+    const skips = [{ recurring_item_id:'rent', occurred_on:'2027-01-31', moved_transaction:'tx' }];
+    expect(recurringStatus([rent], [], '2027-01', 1, skips)).toEqual([]);
+    expect(recurringStatus([rent], [paid], '2027-02', 1, skips).map(r => [r.dueDate, r.matchedOn])).toEqual([['2027-01-31','2027-02-01'],['2027-02-28',null]]);
+    const late = { ...paid, occurred_on:'2027-02-02' };
+    const again = [...skips, { recurring_item_id:'rent', occurred_on:'2027-02-01', moved_transaction:'tx' }];
+    expect(recurringStatus([rent], [late], '2027-02', 1, again).map(r => [r.dueDate, r.matchedOn])).toEqual([['2027-01-31','2027-02-02'],['2027-02-28',null]]);
+  });
 });
