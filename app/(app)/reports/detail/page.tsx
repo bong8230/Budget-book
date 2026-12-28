@@ -37,7 +37,7 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
 
   const picked = (txs ?? []).filter((t) => t.type === "expense" && detailKey(t, by, names, methodNames) === key);
   const total = picked.reduce((sum, t) => sum + Number(t.amount), 0);
-  const back = text("from") === "transactions" ? `/transactions?month=${month}` : `/reports?month=${month}${by === "payment" ? "&by=payment" : ""}`;
+  const back = text("from") === "transactions" ? `/transactions?month=${month}` : `/reports?month=${month}${by === "payment" ? "&by=payment" : ""}#breakdown`;
 
   return (
     <>

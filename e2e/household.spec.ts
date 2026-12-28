@@ -656,6 +656,21 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await checkDetail("미분류", "category", "", ["분류 전 구매"], "900원", "reports");
     await page.getByRole("radio", { name: "결제수단" }).click();
     await checkDetail("테스트카드", "payment", "테스트카드", ["아침 식사", "버스 요금"], "1,900원", "reports");
+    // 화살표로 돌아오면 고른 탭 그대로, 나눠 보기 자리로 온다
+    const payments = page.getByRole("radio", { name: "결제수단" });
+    await expect(payments).toBeChecked();
+    await expect(page.getByRole("region", { name: "지출 나눠 보기" })).toBeInViewport();
+
+    // 휴대폰의 뒤로 가기로 돌아와도 고른 탭이 그대로다
+    await page.goto(`/reports?month=${month}`);
+    await payments.click();
+    for (const name of ["테스트카드", "결제수단 없음"]) {
+      await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/reports\?/);
+      await expect(payments).toBeChecked();
+    }
 
     await page.goto(`/transactions?month=${month}`);
     await page.locator("summary").filter({ hasText: "카테고리별 지출" }).click();

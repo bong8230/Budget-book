@@ -12,8 +12,8 @@ import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/com
 
 export const metadata = { title: "리포트 · 우리집 가계부" };
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string; by?: string }> }) {
-  const { month: asked, by } = await searchParams;
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const { month: asked } = await searchParams;
   const { db, ledger, startDay } = await getAppContext();
   const thisMonth = currentMonth(startDay);
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked < thisMonth ? asked : thisMonth;
@@ -102,8 +102,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </section>
 
       <SpendingBreakdown
-        key={`breakdown-${month}`}
-        initial={by === "payment" ? "payments" : "categories"}
         categories={categoryShares}
         payments={paymentShares}
         total={expense}

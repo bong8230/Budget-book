@@ -12,6 +12,11 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.18.1",
+    date: "2026-12-28",
+    changes: ["리포트에서 결제수단별 목록을 보고 뒤로 가면 카테고리 화면으로 바뀌던 문제를 고침. 보던 결제수단 목록으로 돌아감"],
+  },
+  {
     version: "1.18.0",
     date: "2026-12-28",
     changes: [
