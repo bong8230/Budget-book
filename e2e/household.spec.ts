@@ -628,6 +628,9 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
       { ...base, title: "지난달 식사", amount: 5200, occurred_on: lastDay },
     ].map(row => ({ ...row, id: crypto.randomUUID() }));
     await db.from("transactions").insert(entries).throwOnError();
+    const { data: repeat } = await db.from("recurring_items")
+      .insert({ ledger_id, name: "테스트 교통 정기권", type: "expense", amount: 700, day_of_month: 1, keyword: "버스 요금", frequency: "monthly", start_date: `${month}-01`, auto_create: false })
+      .select("id").single().throwOnError();
 
     async function checkDetail(name: string, by: string, key: string, titles: string[], total: string, origin: "reports" | "transactions") {
       await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
@@ -671,6 +674,17 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
       await expect(page).toHaveURL(/\/reports\?/);
       await expect(payments).toBeChecked();
     }
+
+    // 반복 결제별로 나눠 보고, 달을 바꿔도 고른 탭이 유지된다
+    const repeats = page.getByRole("radio", { name: "반복 결제" });
+    await repeats.click();
+    await expect(page.getByText("모두 700원, 이 달 지출의 11%예요")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("report-recurring.png"), fullPage: true });
+    await checkDetail("테스트 교통 정기권", "recurring", repeat!.id, ["버스 요금"], "700원", "reports");
+    await expect(repeats).toBeChecked();
+    await page.getByRole("link", { name: "이전 달" }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("month") !== month && url.searchParams.get("by") === "recurring");
+    await expect(page.getByText("이 달에 나간 반복 결제가 없어요")).toBeVisible();
 
     await page.goto(`/transactions?month=${month}`);
     await page.locator("summary").filter({ hasText: "카테고리별 지출" }).click();

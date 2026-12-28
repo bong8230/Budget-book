@@ -1,53 +1,67 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { formatWon } from "./format";
 import { CategoryBars, type CategoryShare } from "./report-charts";
 
-type Props = { categories: CategoryShare[]; payments: CategoryShare[]; total: number; hint?: string; emptyText: string };
+type Props = { categories: CategoryShare[]; payments: CategoryShare[]; recurring: CategoryShare[]; total: number; hint?: string; emptyText: string };
 
 const TABS = [
-  { value: "categories", label: "카테고리" },
-  { value: "payments", label: "결제수단" },
+  { value: "category", label: "카테고리", title: "어디에 썼나", list: "카테고리별 지출" },
+  { value: "payment", label: "결제수단", title: "무엇으로 냈나", list: "결제수단별 지출" },
+  { value: "recurring", label: "반복 결제", title: "반복해서 나간 돈", list: "반복 결제별 지출" },
 ] as const;
 
-/** 이번 달 지출을 카테고리별 또는 결제수단별로 나눠 본다 */
-export function SpendingBreakdown({ categories, payments, total, hint, emptyText }: Props) {
+/** 이번 달 지출을 카테고리, 결제수단, 반복 결제별로 나눠 본다 */
+export function SpendingBreakdown({ categories, payments, recurring, total, hint, emptyText }: Props) {
   // 고른 탭을 주소에 남겨야 목록을 보고 뒤로 왔을 때 그 탭이 그대로 열린다
-  const by: (typeof TABS)[number]["value"] = useSearchParams().get("by") === "payment" ? "payments" : "categories";
-  function pick(next: typeof by) {
+  const by = useSearchParams().get("by");
+  const tab = TABS.find((t) => t.value === by) ?? TABS[0];
+  function pick(next: (typeof TABS)[number]["value"]) {
     const url = new URL(window.location.href);
-    if (next === "payments") url.searchParams.set("by", "payment");
-    else url.searchParams.delete("by");
+    if (next === "category") url.searchParams.delete("by");
+    else url.searchParams.set("by", next);
     window.history.replaceState(null, "", url);
   }
+  const fixed = recurring.reduce((sum, r) => sum + r.amount, 0);
+  const note = tab.value !== "recurring" ? hint : recurring.some((r) => r.change) ? "오른쪽 아래 숫자는 지난달보다 늘거나 준 금액이에요" : undefined;
   return (
     <section id="breakdown" aria-label="지출 나눠 보기" className="scroll-mt-[calc(1rem+env(safe-area-inset-top))] rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">{by === "categories" ? "어디에 썼나" : "무엇으로 냈나"}</h2>
-        <div role="radiogroup" aria-label="나눠 보는 기준" className="flex rounded-full border border-line p-0.5 text-sm">
-          {TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="radio"
-              aria-checked={by === t.value}
-              onClick={() => pick(t.value)}
-              className={`rounded-full px-3 py-1.5 ${by === t.value ? "bg-accent font-semibold text-accent-ink" : "text-muted"}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+      <h2 className="font-semibold">{tab.title}</h2>
+      <div role="radiogroup" aria-label="나눠 보는 기준" className="mt-3 flex rounded-full border border-line p-0.5 text-sm">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="radio"
+            aria-checked={tab === t}
+            onClick={() => pick(t.value)}
+            className={`flex-1 whitespace-nowrap rounded-full py-1.5 ${tab === t ? "bg-accent font-semibold text-accent-ink" : "text-muted"}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
-      {hint && <p className="mt-2 text-xs text-muted">{hint}</p>}
+      {tab.value === "recurring" && fixed > 0 && (
+        <p className="tabular mt-3 text-[15px]">
+          모두 <b>{formatWon(fixed)}</b>, 이 달 지출의 {Math.round((fixed / total) * 100)}%예요
+        </p>
+      )}
+      {note && <p className="mt-2 text-xs text-muted">{note}</p>}
       <div className="mt-3">
         <CategoryBars
-          label={by === "categories" ? "카테고리별 지출" : "결제수단별 지출"}
-          data={by === "categories" ? categories : payments}
+          label={tab.list}
+          data={tab.value === "category" ? categories : tab.value === "payment" ? payments : recurring}
           total={total}
-          emptyText={emptyText}
+          emptyText={tab.value === "recurring" ? "이 달에 나간 반복 결제가 없어요" : emptyText}
         />
       </div>
+      {tab.value === "recurring" && (
+        <Link href="/recurring" className="mt-2 block text-sm text-accent">
+          반복 결제 관리
+        </Link>
+      )}
     </section>
   );
 }

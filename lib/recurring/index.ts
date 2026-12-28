@@ -1,4 +1,4 @@
-import { periodRange } from '@/lib/period';
+import { periodOf, periodRange } from '@/lib/period';
 import type { RecurringItem, RecurringStatus, RecurringSuggestion, Transaction } from '@/lib/db/types';
 const normalized = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 /** Return each occurrence in the inclusive range; count limits start at the schedule's first occurrence. */
@@ -27,19 +27,65 @@ export function dueDates(item: RecurringItem, from: string, to: string): string[
   }
   return dates;
 }
+/** 키워드가 들어 있고 금액 차이가 10% 이내면 그 반복 결제로 본다 */
+function looksLike(item: RecurringItem, tx: Transaction): boolean {
+  const keyword = normalized(item.keyword);
+  return tx.type === item.type && keyword.length > 0 && normalized(`${[tx.title, tx.memo].filter(Boolean).join(' · ')} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(Number(tx.amount) - Number(item.amount)) <= Number(item.amount) * 0.1;
+}
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86400000;
+/** 결제일에서 며칠 떨어졌는지. 매년은 날짜(월·일), 나머지는 일만 본다 */
+function daysFromDue(item: RecurringItem, date: string): number {
+  const [year, month, day] = date.split('-').map(Number);
+  if (item.frequency === 'yearly') {
+    const [, m, d] = item.start_date.split('-').map(Number);
+    return Math.min(...[-1, 0, 1].map(n => Math.abs(Date.UTC(year + n, m - 1, d) / 86400000 - dayNumber(date))));
+  }
+  return Math.min(...[-1, 0, 1].map(n => {
+    const last = new Date(Date.UTC(year, month + n, 0)).getUTCDate();
+    return Math.abs(Date.UTC(year, month - 1 + n, Math.min(item.day_of_month, last)) / 86400000 - Date.UTC(year, month - 1, day) / 86400000);
+  }));
+}
+/**
+ * 지출마다 어느 반복 결제인지: 거래 id → 반복 id.
+ * 반복이 등록한 내역은 그대로 잇고, 직접 적은 내역은 그 회차(매주는 한 주, 나머지는 한 달)에 등록된 것이 없을 때만 이름과 금액으로 한 건 찾는다.
+ * 등록하기 전 달의 내역도 묶어야 지난달과 비교할 수 있어서 시작일은 따지지 않는다.
+ */
+export function recurringOf(items: RecurringItem[], transactions: Transaction[], startDay = 1): Map<string, string> {
+  const byId = new Map(items.map(item => [item.id, item]));
+  const out = new Map<string, string>(), filled = new Set<string>();
+  const slot = (item: RecurringItem, tx: Transaction) =>
+    `${item.id} ${item.frequency === 'weekly' ? Math.floor((dayNumber(tx.occurred_on) - dayNumber(item.start_date)) / 7) : periodOf(tx.occurred_on, startDay)}`;
+  for (const tx of transactions) {
+    const item = tx.type === 'expense' && tx.recurring_item_id ? byId.get(tx.recurring_item_id) : undefined;
+    if (!item) continue;
+    out.set(tx.id, item.id);
+    filled.add(slot(item, tx));
+  }
+  const loose = transactions.filter(tx => tx.type === 'expense' && !tx.recurring_item_id && !tx.installment_plan_id);
+  // 이름이 같은 반복이 여럿이면 결제일이 가까운 쪽부터 잇는다
+  const pairs = items.filter(item => item.active && item.type === 'expense').flatMap(item => loose
+    .filter(tx => looksLike(item, tx) && !(item.end_date && tx.occurred_on > item.end_date))
+    .map(tx => ({ item, tx, away: item.frequency === 'weekly' ? 0 : daysFromDue(item, tx.occurred_on) }))
+    .filter(pair => item.frequency !== 'yearly' || pair.away <= 14));
+  for (const { item, tx } of pairs.sort((a, b) => a.away - b.away)) {
+    if (out.has(tx.id) || filled.has(slot(item, tx))) continue;
+    out.set(tx.id, item.id);
+    filled.add(slot(item, tx));
+  }
+  return out;
+}
 export type SkippedDate = { recurring_item_id: string; occurred_on: string; moved_transaction: string | null };
 export function recurringStatus(items: RecurringItem[], transactions: Transaction[], month: string, startDay = 1, skipped: SkippedDate[] = []): RecurringStatus[] {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Expected YYYY-MM');
   const { from, to } = periodRange(month, startDay);
   return items.filter(item => item.active).flatMap(item => [...carriedOver(item, transactions, from, to, skipped), ...dueDates({ ...item, frequency: item.frequency ?? 'monthly', start_date: item.start_date ?? from }, from, to).flatMap(dueDate => {
     const skip = skipped.find(s => s.recurring_item_id === item.id && s.occurred_on === dueDate);
-    const keyword = normalized(item.keyword);
     const nextWeek = new Date(`${dueDate}T00:00:00Z`); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
     const match = transactions.find(tx => tx.recurring_item_id === item.id && tx.occurred_on === dueDate)
       ?? (skip?.moved_transaction ? transactions.find(tx => tx.id === skip.moved_transaction) : undefined)
       ?? transactions.find(tx => {
       const inPeriod = item.frequency === 'weekly' ? tx.occurred_on >= dueDate && tx.occurred_on < nextWeek.toISOString().slice(0, 10) : tx.occurred_on >= from && tx.occurred_on <= to;
-      return !tx.recurring_item_id && inPeriod && tx.type === item.type && keyword.length > 0 && normalized(`${[tx.title, tx.memo].filter(Boolean).join(' · ')} ${tx.merchant ?? ''}`).includes(keyword) && Math.abs(tx.amount - item.amount) <= item.amount * 0.1;
+      return !tx.recurring_item_id && inPeriod && looksLike(item, tx);
     });
     if (skip && !match) return []; // 지웠거나 다른 달로 옮긴 회차
     return { item, dueDate, matchedTransactionId: match?.id ?? null, matchedOn: match?.occurred_on ?? null, matchedAmount: match ? Number(match.amount) : null };

@@ -1,13 +1,14 @@
 import { getAppContext } from "@/app/_lib/context";
-import { listCategories, listPaymentMethods, listTransactionsRange } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listRecurring, listTransactionsRange } from "@/lib/db/queries";
 import { nthDay, periodProgress } from "@/lib/period";
 import { categoryChange, monthlyTotals } from "@/lib/report";
 import { detailKey, detailUrl, type DetailBy } from "@/lib/report/detail";
-import type { Transaction } from "@/lib/db/types";
+import type { RecurringItem, Transaction } from "@/lib/db/types";
+import { recurringOf } from "@/lib/recurring";
 import { MonthlyBars } from "@/components/report-charts";
 import { SpendingBreakdown } from "@/components/spending-breakdown";
 import { MonthSwipe } from "@/components/month-swipe";
-import { MonthSwitcher } from "@/components/month-switcher";
+import { ReportMonthSwitcher } from "@/components/report-month-switcher";
 import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 
 export const metadata = { title: "리포트 · 우리집 가계부" };
@@ -21,11 +22,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
   const previous = months[4];
 
-  const [{ data: txs }, { data: categories }, { data: methods }] = await Promise.all([
+  const [{ data: txs }, { data: categories }, { data: methods }, { data: recurring, error: recurringError }] = await Promise.all([
     listTransactionsRange(db, ledger.id, months[0], month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    listRecurring(db, ledger.id),
   ]);
+  if (recurringError) throw recurringError;
   const rows = ((txs ?? []) as Transaction[]).map((t) => ({ ...t, amount: Number(t.amount) }));
   const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
   const methodNames = new Map((methods ?? []).map((m) => [m.id, m.name]));
@@ -56,12 +59,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const categoryShares = breakdown("category", (id) => names.get(id) ?? "미분류");
   const paymentShares = breakdown("payment", (name) => name || "결제수단 없음");
 
+  // 반복 결제는 미리 등록된 회차가 있어서 이번 달도 지난달 전체와 비교한다. 지난달에 없던 것은 비교하지 않는다
+  const items = (recurring ?? []) as RecurringItem[];
+  const itemNames = new Map(items.map((i) => [i.id, i.name]));
+  const owners = recurringOf(items, rows, startDay);
+  const recurringShares = categoryChange(rows.filter((t) => owners.has(t.id)).map((t) => ({ ...t, category_id: owners.get(t.id)! })), month, previous, startDay)
+    .filter((c) => c.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
+    .map((c) => ({ name: itemNames.get(c.categoryId!)!, href: detailUrl(month, "recurring", c.categoryId!), amount: c.amount, change: c.previousAmount > 0 ? c.change : null }));
+
   const past = totals.slice(0, 5).filter((t) => t.expense > 0);
   const average = past.length ? Math.round(past.reduce((s, t) => s + t.expense, 0) / past.length) : null;
 
   return (
     <MonthSwipe month={month}>
-      <MonthSwitcher month={month} startDay={startDay} basePath="/reports" last={thisMonth} />
+      <ReportMonthSwitcher month={month} startDay={startDay} last={thisMonth} />
 
       <section aria-label="지출 요약" className="overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="p-5">
@@ -104,6 +116,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <SpendingBreakdown
         categories={categoryShares}
         payments={paymentShares}
+        recurring={recurringShares}
         total={expense}
         hint={before.expense > 0 && expense > 0 ? `오른쪽 아래 숫자는 ${versus} 늘거나 준 금액이에요` : undefined}
         emptyText={`${monthLabel(month)} 지출이 없어요`}
