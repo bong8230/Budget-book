@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { pieColor } from "@/lib/report/pie";
 import { formatWon, monthLabel } from "./format";
 
 /* ───────── 월별 수입·지출 (묶은 막대, 2계열) ───────── */
@@ -146,6 +147,11 @@ function Change({ value }: { value: number | null }) {
   );
 }
 
+/** 원형 그래프의 어느 조각인지 */
+function Swatch({ index }: { index: number }) {
+  return <i aria-hidden className="mr-1.5 inline-block size-2.5 rounded-sm" style={{ background: pieColor(index) }} />;
+}
+
 /* ───────── 카테고리 비중 (단일 계열 가로 막대) ───────── */
 
 /** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
@@ -156,11 +162,14 @@ export function CategoryBars({ label, data, total, emptyText }: { label: string;
   const top = data[0].amount;
   return (
     <ul className="divide-y divide-line" aria-label={label}>
-      {data.map((c) => (
+      {data.map((c, i) => (
         <li key={c.href} className="tabular">
           <Link href={c.href} className="-mx-2 block rounded-xl px-2 py-3 active:bg-surface-2">
             <div className="flex justify-between text-[15px]">
-              <span>{c.name}</span>
+              <span>
+                {data.length > 1 && <Swatch index={i} />}
+                {c.name}
+              </span>
               <span className="font-semibold">
                 {formatWon(c.amount)}
                 <span aria-hidden className="ml-2 font-normal text-muted">›</span>
@@ -184,21 +193,24 @@ export function CategoryBars({ label, data, total, emptyText }: { label: string;
 
 export type RecurringShare = CategoryShare & { id: string; category: string; round: { round: number; total: number } | null };
 
+export function recurringGroups(data: RecurringShare[]) {
+  return [...Map.groupBy(data, (r) => r.category)].map(([name, items]) => ({ name, items, amount: items.reduce((sum, r) => sum + r.amount, 0) })).sort((a, b) => b.amount - a.amount);
+}
+
 /** opened: 펼친 카테고리 이름. 항목 id 가 있으면 그 항목이 든 카테고리를 펼친다 */
 export function RecurringGroups({ data, total, emptyText, opened, onOpen }: { data: RecurringShare[]; total: number; emptyText: string; opened: string[]; onOpen: (next: string[]) => void }) {
   if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
-  const groups = [...Map.groupBy(data, (r) => r.category)]
-    .map(([name, items]) => ({ name, items, amount: items.reduce((sum, r) => sum + r.amount, 0), open: opened.includes(name) || items.some((r) => opened.includes(r.id)) }))
-    .sort((a, b) => b.amount - a.amount);
+  const groups = recurringGroups(data).map((g) => ({ ...g, open: opened.includes(g.name) || g.items.some((r) => opened.includes(r.id)) }));
   const top = groups[0].amount;
   const toggle = (name: string) => onOpen(groups.filter((g) => (g.name === name ? !g.open : g.open)).map((g) => g.name));
   return (
     <ul className="tabular divide-y divide-line" aria-label="반복 결제별 지출">
-      {groups.map((g) => (
+      {groups.map((g, i) => (
         <li key={g.name} className="py-1">
           <button type="button" aria-expanded={g.open} onClick={() => toggle(g.name)} className="-mx-2 block w-[calc(100%+1rem)] rounded-xl px-2 py-2 text-left active:bg-surface-2">
             <span className="flex justify-between gap-3 text-[15px] font-semibold">
               <span>
+                {groups.length > 1 && <Swatch index={i} />}
                 {g.name} <span className="text-xs font-normal text-muted">{g.items.length}개</span>
               </span>
               <span>

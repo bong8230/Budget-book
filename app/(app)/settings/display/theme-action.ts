@@ -2,11 +2,16 @@
 
 import { cookies } from "next/headers";
 import { DESIGN_COOKIE, isTheme, parseDesign, THEME_COOKIE, type Design, type Theme } from "@/lib/theme";
+import { HOME_RECURRING_COOKIE } from "@/lib/home-view";
 import { parseTimeInput, TIME_INPUT_COOKIE, type TimeInput } from "@/lib/time-input";
 
 export async function saveTimeInput(value: TimeInput) {
   if (parseTimeInput(value) !== value) throw new Error("지원하지 않는 시간 입력 방식입니다.");
   await savePreference(TIME_INPUT_COOKIE, value);
+}
+
+export async function saveHomeRecurring(on: boolean) {
+  await savePreference(HOME_RECURRING_COOKIE, on ? "on" : "off");
 }
 
 export async function saveTheme(theme: Theme) {

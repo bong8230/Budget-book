@@ -17,6 +17,13 @@
   /* 차트 전용 (dataviz 검증 통과: light, 표면 #ffffff) */
   --chart-income: #00806a;
   --chart-expense: #cc4b2b;
+  /* 원형 그래프 (dataviz 검증: 이웃한 색끼리 색각 이상에서도 구분됨) */
+  --pie-1: #257de0;
+  --pie-2: #f47230;
+  --pie-3: #00b894;
+  --pie-4: #f2a600;
+  --pie-5: #ee7fac;
+  --pie-rest: #9a958b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -36,6 +43,12 @@
     /* 차트 전용 (dataviz 검증 통과: dark, 표면 #1d1c1a) */
     --chart-income: #2f9c83;
     --chart-expense: #d4643f;
+    --pie-1: #338ced;
+    --pie-2: #e76624;
+    --pie-3: #00a888;
+    --pie-4: #d28e05;
+    --pie-5: #e24d8b;
+    --pie-rest: #8b877e;
   }
 }
 
@@ -54,6 +67,12 @@
   --warn: #e0a84f;
   --chart-income: #2f9c83;
   --chart-expense: #d4643f;
+  --pie-1: #338ced;
+  --pie-2: #e76624;
+  --pie-3: #00a888;
+  --pie-4: #d28e05;
+  --pie-5: #e24d8b;
+  --pie-rest: #8b877e;
 }
 
 :root[data-theme="black"] {
@@ -71,6 +90,12 @@
   --warn: #f6bf63;
   --chart-income: #43b99a;
   --chart-expense: #ef795e;
+  --pie-1: #338ced;
+  --pie-2: #e76624;
+  --pie-3: #00a888;
+  --pie-4: #d28e05;
+  --pie-5: #e24d8b;
+  --pie-rest: #8b877e;
 }
 
 :root[data-theme="pink"] {
@@ -88,6 +113,12 @@
   --warn: #95520b;
   --chart-income: #148476;
   --chart-expense: #cf426e;
+  --pie-1: #257de0;
+  --pie-2: #f47230;
+  --pie-3: #00b894;
+  --pie-4: #f2a600;
+  --pie-5: #ee7fac;
+  --pie-rest: #9a958b;
 }
 
 :root[data-theme="navy"] {
@@ -105,6 +136,12 @@
   --warn: #f5c568;
   --chart-income: #3fbda6;
   --chart-expense: #f78376;
+  --pie-1: #338ced;
+  --pie-2: #e76624;
+  --pie-3: #00a888;
+  --pie-4: #d28e05;
+  --pie-5: #e24d8b;
+  --pie-rest: #8b877e;
 }
 
 @theme inline {

@@ -199,6 +199,12 @@ export async function listTransactionsRange(db: SupabaseClient, ledgerId: string
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(fromMonth) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(toMonth) || fromMonth > toMonth) throw new Error('Expected ordered YYYY-MM range');
   return listTransactionsBetween(db, ledgerId, periodRange(fromMonth, startDay).from, periodRange(toMonth, startDay).end);
 }
+/** from ~ to (양 끝 포함) 의 내역 */
+export async function listTransactionsDays(db: SupabaseClient, ledgerId: string, from: string, to: string) {
+  const end = new Date(`${to}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return listTransactionsBetween(db, ledgerId, from, end.toISOString().slice(0, 10));
+}
 /** 내역이 있는 마지막 날짜 (미리 등록된 반복·할부 포함). 내역이 없으면 null */
 export async function lastTransactionDate(db: SupabaseClient, ledgerId: string): Promise<string | null> {
   const { data, error } = await db.from('transactions').select('occurred_on').eq('ledger_id', ledgerId).order('occurred_on', { ascending: false }).limit(1).maybeSingle<{ occurred_on: string }>();

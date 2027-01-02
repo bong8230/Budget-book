@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { formatWon } from "./format";
-import { CategoryBars, RecurringGroups, type CategoryShare, type RecurringShare } from "./report-charts";
+import { PieChart } from "./pie-chart";
+import { CategoryBars, RecurringGroups, recurringGroups, type CategoryShare, type RecurringShare } from "./report-charts";
 
 type Props = { categories: CategoryShare[]; payments: CategoryShare[]; recurring: RecurringShare[]; total: number; hint?: string; /** 아직 오지 않은 달 */ upcoming: boolean; emptyText: string };
 
@@ -55,6 +56,7 @@ export function SpendingBreakdown({ categories, payments, recurring, total, hint
           모두 <b>{formatWon(fixed)}</b>, 이 달 지출의 {Math.round((fixed / total) * 100)}%예요
         </p>
       )}
+      <PieChart key={tab.value} label={tab.list} data={tab.value === "category" ? categories : tab.value === "payment" ? payments : recurringGroups(recurring)} />
       {note && <p className="mt-2 text-xs text-muted">{note}</p>}
       <div className="mt-3">
         {tab.value === "recurring" ? (

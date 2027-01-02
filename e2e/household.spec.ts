@@ -222,6 +222,11 @@ test("취소 알림으로 원래 지출을 지우고, 카드 결제일을 정하
     await page.goto("/");
     const bills = page.locator("section", { has: page.getByRole("heading", { name: "카드 결제 예정" }) });
     await expect(bills.getByRole("listitem").filter({ hasText: "쓰는 중" })).toContainText("34,500원");
+    // 누르면 그 결제일에 나갈 사용 내역이 보인다
+    await bills.getByRole("listitem").filter({ hasText: "쓰는 중" }).getByRole("link").click();
+    await expect(page.getByRole("heading", { name: "신한카드" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "카드 결제 금액" })).toContainText(/34,500원.*2건/);
+    await expect(page.getByRole("link", { name: /커피/ })).toBeVisible();
 
     // 취소 알림 (서버가 저장한 모양 그대로)
     const item = { ledger_id, owner_id: user.id, source: "notification", occurred_on: day, payment_method_id: card!.id };
@@ -577,7 +582,12 @@ test("고정지출을 등록하면 홈에 '이번 달 나갈 돈'으로 보인�
 
   await page.goto("/");
   await expect(page.getByText("이번 달 나갈 돈")).toBeVisible();
-  await expect(page.getByText(/넷플릭스/)).toBeVisible();
+  await page.getByRole("link", { name: /넷플릭스/ }).click();
+  await expect(page).toHaveURL(/\/transactions\/new\?recurring=/); // 아직 내역이 없으니 입력 화면이 열린다
+  await page.goto("/settings/version");
+  await expect(page.getByRole("heading", { level: 3 }).first()).toBeHidden(); // 이전 버전은 날짜별로 접혀 있다
+  await page.locator("summary").first().click();
+  await expect(page.getByRole("heading", { level: 3 }).first()).toBeVisible();
 });
 
 test("리포트가 차트와 표로 보인다", async ({ page, context, baseURL }) => {
@@ -712,6 +722,23 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await page.getByRole("link", { name: "이전 달" }).click();
     await expect(page).toHaveURL(url => url.searchParams.get("month") !== month && url.searchParams.get("by") === "recurring");
     await expect(page.getByText("이 달에 나간 반복 결제가 없어요")).toBeVisible();
+
+    // 입체 원형 그래프는 목록과 같은 비율을 보여 주고, 조각을 누르면 금액이 보인다
+    await page.goto(`/reports?month=${month}`);
+    await expect(page.getByRole("img", { name: /원형 그래프\. 테스트 식사 74%, 미분류 15%, 테스트 이동 11%/ })).toBeVisible();
+    await page.getByRole("img", { name: /원형 그래프/ }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("pie.png") });
+
+    // 홈 지출은 리포트와 같고, 반복 결제를 빼고 볼 수 있다. 고른 것은 다시 열어도 유지된다
+    await page.goto("/");
+    const home = page.getByRole("region", { name: "이번 달 요약" });
+    await expect(home.getByText("6,200원").first()).toBeVisible();
+    await home.getByRole("radio", { name: "반복 결제 빼고" }).click();
+    await expect(home.getByText("2,100원").first()).toBeVisible();
+    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "home-recurring")?.value).toBe("off");
+    await page.reload();
+    await expect(home.getByRole("radio", { name: "반복 결제 빼고" })).toBeChecked();
+    await page.screenshot({ path: test.info().outputPath("home.png") });
 
     // 미리 등록된 내역이 있으면 그 달까지 넘어가고, 지난달과 비교하지 않는다
     const nextDay = new Date(Date.UTC(y, m, 3)).toISOString().slice(0, 10);
