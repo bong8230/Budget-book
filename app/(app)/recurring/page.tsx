@@ -3,6 +3,7 @@ import { getAppContext } from "@/app/_lib/context";
 import { toOptions, toPaymentOptions } from "@/app/_lib/rows";
 import { getRecurringStatus, listCategories, listInstallments, listDismissedSuggestions, listPaymentMethods, listRecurring, suggestRecurring, listTransactionsRange } from "@/lib/db/queries";
 import { pickableTransactions, recurringFromTransaction, transactionName } from "@/lib/recurring/from-transaction";
+import { recurringProgress } from "@/lib/recurring/remaining";
 import type { InstallmentStatus, RecurringItem, RecurringStatus, RecurringSuggestion, Transaction } from "@/lib/db/types";
 import { currentMonth, formatWon, monthLabel, shiftMonth, todayIso } from "@/components/format";
 import { PageHeader } from "@/components/page-header";
@@ -15,7 +16,7 @@ export const metadata = { title: "반복·할부 · 우리집 가계부" };
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 const DELETE_RECURRING = "반복을 지울까요? 오늘까지의 내역은 남고, 앞으로 미리 등록된 내역은 함께 지워져요.";
 
-function scheduleLabel(item: RecurringItem) {
+function scheduleLabel(item: RecurringItem, today: string) {
   const start = new Date(`${item.start_date}T00:00:00Z`);
   const base =
     item.frequency === "weekly"
@@ -23,7 +24,10 @@ function scheduleLabel(item: RecurringItem) {
       : item.frequency === "yearly"
         ? `매년 ${start.getUTCMonth() + 1}월 ${start.getUTCDate()}일`
         : `매달 ${item.day_of_month === 31 ? "말" : item.day_of_month}일`;
-  const end = item.end_date ? ` · ${item.end_date.slice(2).replaceAll("-", ".")}까지` : item.max_count ? ` · ${item.max_count}회` : "";
+  const progress = recurringProgress(item, today);
+  const end = progress
+    ? `${progress.total ? ` · ${progress.total}회 중 ${progress.total - progress.left}회차` : ""} · ${progress.end.slice(2).replaceAll("-", ".")}까지 ${progress.left}회 남음`
+    : "";
   return base + end + (item.shift_holidays ? " · 쉬는 날이면 다음 평일" : "");
 }
 
@@ -143,7 +147,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                       </span>
                     </Link>
                     <span className={`block text-xs ${overdue ? "text-expense" : "text-muted"}`}>
-                      {scheduleLabel(s.item)} · {planned ? `${day} 예정 · 미리 등록됨` : done ? "처리됨" : overdue ? "예정일 지남" : `${day} ${s.item.auto_create ? "자동 등록" : "예정"}`}
+                      {scheduleLabel(s.item, today)} · {planned ? `${day} 예정 · 미리 등록됨` : done ? "처리됨" : overdue ? "예정일 지남" : `${day} ${s.item.auto_create ? "자동 등록" : "예정"}`}
                     </span>
                   </span>
                   <span className="tabular text-sm">{formatWon(Number(s.matchedAmount ?? s.item.amount))}</span>
@@ -172,7 +176,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{item.name}</span>
                   <span className="tabular block text-xs text-muted">
-                    {scheduleLabel(item)} · {formatWon(Number(item.amount))}
+                    {scheduleLabel(item, today)} · {formatWon(Number(item.amount))}
                   </span>
                 </span>
                 <Link href={`/recurring?edit=${item.id}`} aria-label={`${item.name} 수정`} className="text-sm text-accent">

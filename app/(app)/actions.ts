@@ -693,8 +693,9 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   const frequency = String(formData.get("frequency") ?? "monthly");
   const startDate = String(formData.get("startDate") ?? "");
   const endMode = String(formData.get("endMode") ?? "none");
-  const endDate = endMode === "date" ? String(formData.get("endDate") ?? "") : null;
+  const endDate = endMode === "date" || endMode === "paid" || endMode === "balance" ? String(formData.get("endDate") ?? "") : null;
   const maxCount = endMode === "count" ? Number(formData.get("maxCount")) : null;
+  const totalCount = endMode === "paid" ? Number(formData.get("totalCount")) : null;
   const autoCreate = formData.get("autoCreate") === "on";
   const ahead = Number(formData.get("aheadMonths") ?? 3);
   if (!name) return { error: "이름을 입력해주세요" };
@@ -702,6 +703,8 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   if (!amount) return { error: "금액을 입력해주세요" };
   if (frequency !== "weekly" && frequency !== "monthly" && frequency !== "yearly") return { error: "주기를 골라주세요" };
   if (!isRealDate(startDate)) return { error: "시작일을 확인해주세요" };
+  if (endDate === "" && endMode !== "date") return { error: "남은 횟수를 확인해주세요" };
+  if (totalCount !== null && (!Number.isInteger(totalCount) || totalCount < 1 || totalCount > 600)) return { error: "총 횟수는 1~600 사이로 정해주세요" };
   if (endDate !== null && (!isRealDate(endDate) || endDate < startDate)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
   if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
   if (!Number.isInteger(ahead) || ahead < 0 || ahead > 12) return { error: "미리 등록할 기간을 골라주세요" };
@@ -723,6 +726,7 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
     create_from: todayIso(),
     end_date: endDate,
     max_count: maxCount,
+    total_count: totalCount,
     auto_create: autoCreate,
     ahead_months: ahead,
     shift_holidays: autoCreate && formData.get("shiftHolidays") === "on",

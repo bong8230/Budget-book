@@ -7,6 +7,8 @@ import type { CategoryOption, PaymentOption } from "@/components/transaction-for
 import { Field, FormError, SubmitButton, inputClass, useGo } from "@/components/form-bits";
 import { saveRecurringAction } from "../actions";
 import { todayIso } from "@/components/format";
+import { recurringProgress } from "@/lib/recurring/remaining";
+import { RemainingFields } from "./remaining-fields";
 
 const fmt = new Intl.NumberFormat("ko-KR");
 
@@ -19,7 +21,10 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
   useGo(state);
   const [type, setType] = useState<string>(values?.type ?? "expense");
   const [amount, setAmount] = useState(values?.amount ? fmt.format(Number(values.amount)) : "");
-  const [endMode, setEndMode] = useState(values?.end_date ? "date" : values?.max_count ? "count" : "none");
+  const progress = item ? recurringProgress(item, todayIso()) : null;
+  const [frequency, setFrequency] = useState<string>(values?.frequency ?? "monthly");
+  const [startDate, setStartDate] = useState(values?.start_date ?? todayIso());
+  const [endMode, setEndMode] = useState(item?.total_count && progress?.total && progress.left > 0 ? "paid" : values?.end_date ? "date" : values?.max_count ? "count" : "none");
   const [auto, setAuto] = useState(item ? item.auto_create : true);
   const visible = type === "transfer" ? [] : categories.filter((c) => c.type === type);
 
@@ -48,7 +53,17 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
           />
         </Field>
         <Field label="주기" htmlFor="rc-frequency">
-          <select id="rc-frequency" name="frequency" defaultValue={values?.frequency ?? "monthly"} className={inputClass}>
+          <select
+            id="rc-frequency"
+            name="frequency"
+            value={frequency}
+            onChange={(e) => {
+              setFrequency(e.target.value);
+              // 낸 횟수와 남은 금액으로 계산하는 것은 매달일 때만 쓴다
+              if (e.target.value !== "monthly" && (endMode === "paid" || endMode === "balance")) setEndMode("none");
+            }}
+            className={inputClass}
+          >
             <option value="weekly">매주</option>
             <option value="monthly">매달</option>
             <option value="yearly">매년</option>
@@ -57,13 +72,15 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="시작일" htmlFor="rc-start">
-          <input id="rc-start" name="startDate" type="date" required defaultValue={values?.start_date ?? todayIso()} className={inputClass} />
+          <input id="rc-start" name="startDate" type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
         </Field>
         <Field label="끝" htmlFor="rc-end-mode">
           <select id="rc-end-mode" name="endMode" value={endMode} onChange={(e) => setEndMode(e.target.value)} className={inputClass}>
             <option value="none">계속</option>
             <option value="date">날짜까지</option>
             <option value="count">횟수만큼</option>
+            {frequency === "monthly" && <option value="paid">낸 횟수로 계산</option>}
+            {frequency === "monthly" && <option value="balance">남은 금액으로 계산</option>}
           </select>
         </Field>
       </div>
@@ -71,6 +88,15 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
         <Field label="끝나는 날" htmlFor="rc-end-date">
           <input id="rc-end-date" name="endDate" type="date" required defaultValue={values?.end_date ?? ""} className={inputClass} />
         </Field>
+      )}
+      {(endMode === "paid" || endMode === "balance") && (
+        <RemainingFields
+          key={endMode}
+          mode={endMode}
+          day={Number(startDate.slice(8)) || 1}
+          amount={Number(amount.replaceAll(",", ""))}
+          initial={endMode === "paid" && progress?.total ? { total: progress.total, paid: progress.total - progress.left } : undefined}
+        />
       )}
       {endMode === "count" && (
         <Field label="횟수" htmlFor="rc-max-count">
@@ -102,7 +128,7 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
           <p id="rc-shift-hint" className="text-xs text-muted">토·일·공휴일에는 빠지지 않는 통장 자동이체에 켜세요. 쉬는 날에도 결제되는 카드 구독은 끄세요.</p>
         </div>
       )}
-      <p className="text-xs text-muted">시작일이 지난 날짜여도 오늘부터 등록해요. 횟수는 시작일부터 세요.</p>
+      <p className="text-xs text-muted">시작일이 지난 날짜여도 오늘부터 등록해요.{endMode === "count" && " 횟수는 시작일부터 세요."}</p>
       <Field label="종류" htmlFor="rc-type">
         <select id="rc-type" name="type" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
           <option value="expense">지출</option>

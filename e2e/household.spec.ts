@@ -1008,6 +1008,47 @@ test("반복 결제 추천에서 아닌 항목을 빼고 다시 넣을 수 있�
   await db.from("transactions").delete().in("id", added!.map((row) => row.id));
 });
 
+test("낸 횟수나 남은 금액을 적으면 반복이 끝나는 날을 계산한다", async ({ page, context, baseURL }) => {
+  await signIn(context, alice, baseURL!);
+  const db = admin();
+  const find = async () => (await db.from("recurring_items").select("id,end_date,total_count").eq("name", "E2E상환").single().throwOnError()).data!;
+  // 이번 달 1일까지 냈을 때 n번 뒤의 결제일
+  const after = (n: number) => new Date(Date.UTC(t.y, t.m - 1 + n, 1)).toISOString().slice(0, 10);
+  await page.goto("/recurring");
+  await page.getByLabel("이름").fill("E2E상환");
+  await page.getByLabel("금액", { exact: true }).fill("300000");
+  await page.getByLabel("시작일").fill(after(0));
+  await page.getByLabel("내역에 자동으로 등록").uncheck();
+  await page.getByLabel("끝", { exact: true }).selectOption("paid");
+  await page.getByLabel("총 횟수").fill("84");
+  await page.getByLabel("낸 횟수").fill("17");
+  await expect(page.getByRole("status")).toContainText(`67회, ${after(67).slice(0, 4)}년 ${Number(after(67).slice(5, 7))}월 1일에 끝나요`);
+  await page.getByLabel("마지막으로 낸 결제일").selectOption(after(-1));
+  await expect(page.getByRole("status")).toContainText(`${after(66).slice(0, 4)}년 ${Number(after(66).slice(5, 7))}월 1일`);
+  await page.getByRole("status").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("remaining.png") });
+  const reloaded = page.waitForEvent("load");
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  await reloaded;
+  // 지난달까지 17회를 냈으니 이번 달 1일이 18회차다
+  await expect(page.getByRole("region", { name: "등록된 반복" }).getByText(/84회 중 18회차 · .*까지 66회 남음/)).toBeVisible();
+  const saved = await find();
+  expect(saved).toMatchObject({ end_date: after(66), total_count: 84 });
+
+  // 그대로 다시 저장해도 끝나는 날이 바뀌지 않고, 남은 금액으로도 바꿀 수 있다
+  await page.goto(`/recurring?edit=${saved.id}`);
+  await expect(page.getByRole("heading", { name: "‘E2E상환’ 수정" })).toBeVisible();
+  await expect(page.getByLabel("낸 횟수")).toHaveValue("18");
+  await expect(page.locator("input[name=endDate]")).toHaveValue(after(66));
+  await page.getByLabel("끝", { exact: true }).selectOption("balance");
+  await page.getByLabel("남은 금액").fill("1000000");
+  await expect(page.getByRole("status")).toContainText("앞으로 4회");
+  await expect(page.getByRole("status")).toContainText("마지막 회차는 100,000원");
+  await page.getByRole("button", { name: "수정 저장" }).click();
+  await expect.poll(find).toMatchObject({ end_date: after(4), total_count: null });
+  await db.from("recurring_items").delete().eq("id", saved.id);
+});
+
 test("반복에서 ‘쉬는 날이면 다음 평일로’를 켜면 토요일 결제가 평일로 옮겨진다", async ({ page, context, baseURL }) => {
   await signIn(context, alice, baseURL!);
   const now = Date.now() + 9 * 3600_000;
