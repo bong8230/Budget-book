@@ -667,10 +667,10 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     }
 
     await page.goto(`/reports?month=${month}`);
-    await checkDetail("테스트 식사", "category", food, ["아침 식사", "점심 식사"], "4,600원", "reports");
+    await checkDetail("테스트 식사", "category", food, ["아침 식사"], "1,200원", "reports"); // 반복 결제인 점심 식사는 빠진다
     await checkDetail("미분류", "category", "", ["분류 전 구매"], "900원", "reports");
     await page.getByRole("radio", { name: "결제수단" }).click();
-    await checkDetail("테스트카드", "payment", "테스트카드", ["아침 식사", "버스 요금"], "1,900원", "reports");
+    await checkDetail("테스트카드", "payment", "테스트카드", ["아침 식사"], "1,200원", "reports");
     // 화살표로 돌아오면 고른 탭 그대로, 나눠 보기 자리로 온다
     const payments = page.getByRole("radio", { name: "결제수단" });
     await expect(payments).toBeChecked();
@@ -690,7 +690,7 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     // 반복 결제별로 나눠 보고, 달을 바꿔도 고른 탭이 유지된다
     const repeats = page.getByRole("radio", { name: "반복 결제" });
     await repeats.click();
-    await expect(page.getByText("모두 4,100원, 이 달 지출의 66%예요")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "반복해서 나간 돈 4,100원" })).toBeVisible();
     // 카테고리로 묶고, 큰 카테고리가 위로 온다
     const groups = page.getByLabel("반복 결제별 지출").getByRole("button");
     await expect(groups).toHaveText([/^테스트 식사/, /./]);
@@ -711,10 +711,12 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await expect(page.getByText("테스트 도시락")).toHaveCount(0);
 
     // 반복 결제와 그 외 지출로 양분해 보여 준다
-    const split = page.getByRole("region", { name: "반복 결제와 그 외 지출" });
-    await expect(split.getByRole("link")).toHaveText([/반복 결제 66%4,100원/, /그 외 지출 34%2,100원/]);
-    await split.getByRole("link", { name: /그 외 지출/ }).click();
-    await expect(page.getByRole("heading", { name: "반복 결제 아닌 지출" })).toBeVisible();
+    const split = page.getByRole("region", { name: "반복 결제와 일반 지출" });
+    await expect(split.getByRole("link")).toHaveText([/반복 결제 66%4,100원/, /일반 지출 34%2,100원/]);
+    await split.getByRole("link", { name: /일반 지출/ }).click();
+    await expect(page.getByRole("heading", { name: "반복 결제를 뺀 지출 2,100원" })).toBeVisible();
+    await page.getByRole("link", { name: "내역 모두 보기" }).click();
+    await expect(page.getByRole("heading", { name: "일반 지출" })).toBeVisible();
     await expect(page.getByRole("region", { name: "지출 합계" }).getByText("2,100원", { exact: true })).toBeVisible();
     await page.goBack();
     await split.getByRole("link", { name: /반복 결제/ }).click();
@@ -725,7 +727,7 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
 
     // 원형 그래프는 목록과 같은 비율을 보여 주고, 조각을 누르면 금액이 보인다
     await page.goto(`/reports?month=${month}`);
-    await expect(page.getByRole("img", { name: /원형 그래프\. 테스트 식사 74%, 미분류 15%, 테스트 이동 11%/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /원형 그래프\. 테스트 식사 57%, 미분류 43%/ })).toBeVisible();
     await page.getByRole("img", { name: /원형 그래프/ }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath("pie.png") });
 
@@ -753,8 +755,8 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await expect(plan.getByText("700원", { exact: true }).first()).toBeVisible();
     await expect(plan.getByText(/썼어요|평균/)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "다음 달" })).toHaveCount(0);
-    await repeats.click();
-    await expect(page.getByRole("heading", { name: "반복해서 나갈 돈" })).toBeVisible();
+    await expect(repeats).toBeChecked(); // 반복 결제만 있는 달은 반복 결제부터 보인다
+    await expect(page.getByRole("heading", { name: /반복해서 나갈 돈/ })).toBeVisible();
     await groups.first().click();
     await expect(page.getByRole("link", { name: /^테스트 교통 정기권/ })).toBeVisible();
 

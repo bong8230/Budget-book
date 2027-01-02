@@ -13,7 +13,7 @@ import { detailKey } from "@/lib/report/detail";
 
 export const metadata = { title: "지출 목록 · 우리집 가계부" };
 
-type Params = Record<"month" | "by" | "key" | "from", string | string[] | undefined>;
+type Params = Record<"month" | "by" | "key" | "from" | "kind", string | string[] | undefined>;
 
 /** 카테고리, 결제수단, 반복 결제 하나의 한 달 지출 */
 export default async function SpendingDetailPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -39,16 +39,17 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
   const methodNames = new Map((methods ?? []).map((m) => [m.id, m.name]));
   const items = recurring ?? [];
   const title =
-    by === "recurring" ? (key ? items.find((i) => i.id === key)?.name : "반복 결제 아닌 지출") : by === "category" ? (key ? names.get(key) : "미분류") : key || "결제수단 없음";
+    by === "recurring" ? (key ? items.find((i) => i.id === key)?.name : "일반 지출") : by === "category" ? (key ? names.get(key) : "미분류") : key || "결제수단 없음";
   if (!title) notFound();
 
   const owners = recurringOf(items, txs ?? [], startDay);
-  const picked = (txs ?? []).filter((t) => t.type === "expense" && (by === "recurring" ? (owners.get(t.id) ?? "") : detailKey(t, by, names, methodNames)) === key);
+  const general = text("kind") === "general";
+  const picked = (txs ?? []).filter((t) => t.type === "expense" && !(general && owners.has(t.id)) && (by === "recurring" ? (owners.get(t.id) ?? "") : detailKey(t, by, names, methodNames)) === key);
   const total = picked.reduce((sum, t) => sum + Number(t.amount), 0);
   // 반복 결제는 보던 카테고리가 펼쳐진 채로 돌아간다
-  const view = by === "category" ? "" : by === "payment" ? "&by=payment" : `&by=recurring&open=${encodeURIComponent(key)}`;
+  const view = by === "category" ? "&by=category" : by === "payment" ? "&by=payment" : `&by=recurring&open=${encodeURIComponent(key)}`;
   const back =
-    text("from") === "transactions" ? `/transactions?month=${month}` : by === "recurring" && !key ? `/reports?month=${month}` : `/reports?month=${month}${view}#breakdown`;
+    text("from") === "transactions" ? `/transactions?month=${month}` : by === "recurring" && !key ? `/reports?month=${month}&by=category#breakdown` : `/reports?month=${month}${view}#breakdown`;
 
   return (
     <>
@@ -56,6 +57,7 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
       <section aria-label="지출 합계" className="mb-4 rounded-2xl border border-line bg-surface p-5">
         <p className="text-sm text-muted">
           {monthLabel(month)}
+          {general && " 일반 지출"}
           {startDay !== 1 && ` (${periodLabel(periodRange(month, startDay))})`}
         </p>
         <p className="tabular mt-1 flex items-baseline justify-between gap-3">

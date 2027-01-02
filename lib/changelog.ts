@@ -12,6 +12,12 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.25.0",
+    date: "2027-01-03",
+    changes: ["리포트에서 일반 지출과 반복 결제를 따로 나눠 보여 줌. 카테고리와 결제수단 금액에는 일반 지출만 들어감"],
+    notice: { title: "일반 지출과 반복 결제를 따로 봐요", body: "리포트에서 반복 결제를 뺀 일반 지출만 카테고리별로 볼 수 있어요." },
+  },
+  {
     version: "1.24.0",
     date: "2027-01-03",
     changes: [

@@ -56,21 +56,22 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const compare = !upcoming && before.expense > 0;
   const versus = ongoing ? "지난달 이맘때보다" : "지난달보다";
 
+  const items = (recurring ?? []) as RecurringItem[];
+  const owners = recurringOf(items, rows, startDay);
+  // 카테고리와 결제수단은 반복 결제를 뺀 일반 지출만 나눈다
   // 묶는 기준(카테고리 id 또는 결제수단 이름)을 카테고리 자리에 넣어 같은 계산을 쓴다. 누르면 열리는 목록도 같은 기준이다
   const breakdown = (by: DetailBy, label: (key: string) => string) => {
-    const keyed = (list: typeof rows) => list.map((t) => ({ ...t, category_id: detailKey(t, by, names, methodNames) }));
+    const keyed = (list: typeof rows) => list.filter((t) => !owners.has(t.id)).map((t) => ({ ...t, category_id: detailKey(t, by, names, methodNames) }));
     const changes = new Map(categoryChange(keyed(comparable), month, previous, startDay).map((c) => [c.categoryId, c.change]));
     return categoryChange(keyed(rows), month, previous, startDay)
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
-      .map((c) => ({ name: label(c.categoryId ?? ""), href: detailUrl(month, by, c.categoryId ?? ""), amount: c.amount, change: compare ? (changes.get(c.categoryId) ?? 0) : null }));
+      .map((c) => ({ name: label(c.categoryId ?? ""), href: detailUrl(month, by, c.categoryId ?? "", "general"), amount: c.amount, change: compare ? (changes.get(c.categoryId) ?? 0) : null }));
   };
   const categoryShares = breakdown("category", (id) => names.get(id) ?? "미분류");
   const paymentShares = breakdown("payment", (name) => name || "결제수단 없음");
 
   // 반복 결제는 미리 등록된 회차가 있어서 이번 달도 지난달 전체와 비교한다. 지난달에 없던 것은 비교하지 않는다
-  const items = (recurring ?? []) as RecurringItem[];
-  const owners = recurringOf(items, rows, startDay);
   // 항목의 카테고리와 회차는 이 달 내역을 따른다 (여러 건이면 가장 최근 것)
   const describe = (id: string) => {
     const item = items.find((i) => i.id === id)!;
@@ -135,10 +136,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         categories={categoryShares}
         payments={paymentShares}
         recurring={recurringShares}
-        total={expense}
+        general={expense - fixed}
+        allHref={detailUrl(month, "recurring", "")}
         hint={compare && expense > 0 ? `오른쪽 아래 숫자는 ${versus} 늘거나 준 금액이에요` : undefined}
         upcoming={upcoming}
-        emptyText={`${monthLabel(month)} ${upcoming ? "예정된 " : ""}지출이 없어요`}
+        emptyText={`${monthLabel(month)} ${upcoming ? "예정된 " : ""}일반 지출이 없어요`}
       />
 
       <section className="rounded-2xl border border-line bg-surface p-4">

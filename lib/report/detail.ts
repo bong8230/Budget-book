@@ -10,7 +10,7 @@ export function detailKey(t: Row, by: DetailBy, categories: Map<string, string>,
   return (t.payment_method_id && methods.get(t.payment_method_id)) || entryParts(t).payment || "";
 }
 
-/** 그 달, 그 카테고리(결제수단, 반복 결제)의 지출 목록 */
-export function detailUrl(month: string, by: DetailBy | "recurring", key: string, from?: "transactions"): string {
-  return `/reports/detail?${new URLSearchParams({ month, by, key, ...(from ? { from } : {}) })}`;
+/** general: 반복 결제를 뺀 일반 지출만. 그 달, 그 카테고리(결제수단, 반복 결제)의 지출 목록 */
+export function detailUrl(month: string, by: DetailBy | "recurring", key: string, from?: "transactions" | "general"): string {
+  return `/reports/detail?${new URLSearchParams({ month, by, key, ...(from === "general" ? { kind: from } : from ? { from } : {}) })}`;
 }
