@@ -12,6 +12,11 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.20.0",
+    date: "2027-01-02",
+    changes: ["리포트의 ‘반복 결제’ 탭에서 항목을 카테고리별로 묶어 보고, 카테고리마다 합계와 비율을 확인할 수 있음"],
+  },
+  {
     version: "1.19.1",
     date: "2027-01-02",
     changes: ["날짜를 눌러 연 내역 목록에서 맨 위 ‘2027년 1월’이 두 줄로 꺾이던 문제를 고침"],

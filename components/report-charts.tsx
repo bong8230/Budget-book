@@ -132,6 +132,20 @@ export function MonthlyBars({ data }: { data: MonthTotal[] }) {
   );
 }
 
+/** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
+function Change({ value }: { value: number | null }) {
+  if (!value) return null;
+  return (
+    <span>
+      <span aria-hidden className={value > 0 ? "text-expense" : "text-income"}>
+        {value > 0 ? "▲" : "▼"}
+      </span>{" "}
+      {formatWon(Math.abs(value))}
+      <span className="sr-only">{value > 0 ? " 증가" : " 감소"}</span>
+    </span>
+  );
+}
+
 /* ───────── 카테고리 비중 (단일 계열 가로 막대) ───────── */
 
 /** change: 지난달보다 늘거나 준 금액. 비교할 지난달이 없으면 null */
@@ -157,17 +171,53 @@ export function CategoryBars({ label, data, total, emptyText }: { label: string;
             </div>
             <div className="mt-1.5 flex justify-between text-xs text-muted">
               <span>{total ? Math.round((c.amount / total) * 100) : 0}%</span>
-              {c.change !== null && c.change !== 0 && (
-                <span>
-                  <span aria-hidden className={c.change > 0 ? "text-expense" : "text-income"}>
-                    {c.change > 0 ? "▲" : "▼"}
-                  </span>{" "}
-                  {formatWon(Math.abs(c.change))}
-                  <span className="sr-only">{c.change > 0 ? " 증가" : " 감소"}</span>
-                </span>
-              )}
+              <Change value={c.change} />
             </div>
           </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ───────── 반복 결제: 카테고리로 묶고 그 아래에 항목을 보여 준다 ───────── */
+
+export type RecurringShare = CategoryShare & { category: string };
+
+export function RecurringGroups({ data, total, emptyText }: { data: RecurringShare[]; total: number; emptyText: string }) {
+  if (data.length === 0) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
+  const groups = [...Map.groupBy(data, (r) => r.category)]
+    .map(([name, items]) => ({ name, items, amount: items.reduce((sum, r) => sum + r.amount, 0) }))
+    .sort((a, b) => b.amount - a.amount);
+  const top = groups[0].amount;
+  return (
+    <ul className="tabular divide-y divide-line" aria-label="반복 결제별 지출">
+      {groups.map((g) => (
+        <li key={g.name} className="py-3">
+          <div className="flex justify-between gap-3 text-[15px] font-semibold">
+            <h3>{g.name}</h3>
+            <span>{formatWon(g.amount)}</span>
+          </div>
+          <div className="mt-1.5 h-2 rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-chart-expense" style={{ width: `${(g.amount / top) * 100}%` }} />
+          </div>
+          <p className="mt-1.5 text-xs text-muted">{total ? Math.round((g.amount / total) * 100) : 0}%</p>
+          <ul aria-label={`${g.name} 반복 결제`} className="mt-1">
+            {g.items.map((r) => (
+              <li key={r.href}>
+                <Link href={r.href} className="-mx-2 flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm active:bg-surface-2">
+                  <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                  <span className="text-xs text-muted">
+                    <Change value={r.change} />
+                  </span>
+                  <span>
+                    {formatWon(r.amount)}
+                    <span aria-hidden className="ml-2 text-muted">›</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </li>
       ))}
     </ul>

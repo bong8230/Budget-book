@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { formatWon } from "./format";
-import { CategoryBars, type CategoryShare } from "./report-charts";
+import { CategoryBars, RecurringGroups, type CategoryShare, type RecurringShare } from "./report-charts";
 
-type Props = { categories: CategoryShare[]; payments: CategoryShare[]; recurring: CategoryShare[]; total: number; hint?: string; emptyText: string };
+type Props = { categories: CategoryShare[]; payments: CategoryShare[]; recurring: RecurringShare[]; total: number; hint?: string; emptyText: string };
 
 const TABS = [
   { value: "category", label: "카테고리", title: "어디에 썼나", list: "카테고리별 지출" },
@@ -25,7 +25,7 @@ export function SpendingBreakdown({ categories, payments, recurring, total, hint
     window.history.replaceState(null, "", url);
   }
   const fixed = recurring.reduce((sum, r) => sum + r.amount, 0);
-  const note = tab.value !== "recurring" ? hint : recurring.some((r) => r.change) ? "오른쪽 아래 숫자는 지난달보다 늘거나 준 금액이에요" : undefined;
+  const note = tab.value !== "recurring" ? hint : recurring.some((r) => r.change) ? "화살표 옆 숫자는 지난달보다 늘거나 준 금액이에요" : undefined;
   return (
     <section id="breakdown" aria-label="지출 나눠 보기" className="scroll-mt-[calc(1rem+env(safe-area-inset-top))] rounded-2xl border border-line bg-surface p-4">
       <h2 className="font-semibold">{tab.title}</h2>
@@ -50,12 +50,11 @@ export function SpendingBreakdown({ categories, payments, recurring, total, hint
       )}
       {note && <p className="mt-2 text-xs text-muted">{note}</p>}
       <div className="mt-3">
-        <CategoryBars
-          label={tab.list}
-          data={tab.value === "category" ? categories : tab.value === "payment" ? payments : recurring}
-          total={total}
-          emptyText={tab.value === "recurring" ? "이 달에 나간 반복 결제가 없어요" : emptyText}
-        />
+        {tab.value === "recurring" ? (
+          <RecurringGroups data={recurring} total={total} emptyText="이 달에 나간 반복 결제가 없어요" />
+        ) : (
+          <CategoryBars label={tab.list} data={tab.value === "category" ? categories : payments} total={total} emptyText={emptyText} />
+        )}
       </div>
       {tab.value === "recurring" && (
         <Link href="/recurring" className="mt-2 block text-sm text-accent">

@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/_lib/context";
 import { listCategories, listPaymentMethods, listRecurring, listTransactionsRange } from "@/lib/db/queries";
-import { nthDay, periodProgress } from "@/lib/period";
+import { nthDay, periodOf, periodProgress } from "@/lib/period";
 import { categoryChange, monthlyTotals } from "@/lib/report";
 import { detailKey, detailUrl, type DetailBy } from "@/lib/report/detail";
 import type { RecurringItem, Transaction } from "@/lib/db/types";
@@ -63,10 +63,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const items = (recurring ?? []) as RecurringItem[];
   const itemNames = new Map(items.map((i) => [i.id, i.name]));
   const owners = recurringOf(items, rows, startDay);
+  // 항목의 카테고리는 이 달 내역에 적힌 것을 따른다 (여러 건이면 가장 최근 것)
+  const categoryOf = (id: string) => {
+    const tx = rows.find((t) => owners.get(t.id) === id && periodOf(t.occurred_on, startDay) === month);
+    return (tx && names.get(detailKey(tx, "category", names, methodNames))) ?? "미분류";
+  };
   const recurringShares = categoryChange(rows.filter((t) => owners.has(t.id)).map((t) => ({ ...t, category_id: owners.get(t.id)! })), month, previous, startDay)
     .filter((c) => c.amount > 0)
     .sort((a, b) => b.amount - a.amount)
-    .map((c) => ({ name: itemNames.get(c.categoryId!)!, href: detailUrl(month, "recurring", c.categoryId!), amount: c.amount, change: c.previousAmount > 0 ? c.change : null }));
+    .map((c) => ({ name: itemNames.get(c.categoryId!)!, category: categoryOf(c.categoryId!), href: detailUrl(month, "recurring", c.categoryId!), amount: c.amount, change: c.previousAmount > 0 ? c.change : null }));
 
   const past = totals.slice(0, 5).filter((t) => t.expense > 0);
   const average = past.length ? Math.round(past.reduce((s, t) => s + t.expense, 0) / past.length) : null;
