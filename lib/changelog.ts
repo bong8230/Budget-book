@@ -12,6 +12,11 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    version: "1.19.1",
+    date: "2027-01-02",
+    changes: ["날짜를 눌러 연 내역 목록에서 맨 위 ‘2027년 1월’이 두 줄로 꺾이던 문제를 고침"],
+  },
+  {
     version: "1.19.0",
     date: "2026-12-28",
     changes: [

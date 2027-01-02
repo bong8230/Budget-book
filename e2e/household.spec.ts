@@ -1108,6 +1108,14 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차와 앞으로
   expect(made.future).toBeGreaterThanOrEqual(12); // 앞으로 3개월 치
   const nextWeek = new Date(Date.now() + 9 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10);
   await page.goto(`/transactions?day=${nextWeek}`);
+  // 나갈 돈 안내가 있어도 좁은 화면에서 제목이 두 줄로 꺾이지 않는다
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: viewport.height });
+  await expect(page.getByText(/아직 나가지 않은/)).toBeVisible();
+  const heading = page.getByRole("heading", { level: 1 });
+  expect((await heading.boundingBox())!.height).toBeLessThan(36);
+  await page.screenshot({ path: test.info().outputPath("day-header.png") });
+  await page.setViewportSize(viewport);
   await expect(page.getByRole("link", { name: /예정.*E2E주간커피/ }).first()).toBeVisible();
 
   // 시작일을 더 앞으로 고쳐도 지난 내역은 새로 생기지 않는다

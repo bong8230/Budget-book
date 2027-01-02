@@ -69,10 +69,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <div key={pickedDay} className="page-enter">
         <div className="relative">
           <PageHeader title={monthLabel(month)} back={`/transactions?month=${month}`}>
-            <span className="tabular text-right text-sm font-semibold">{formatWon(expense)}{futureNote}</span>
+            <span className="tabular whitespace-nowrap text-sm font-semibold">{formatWon(expense)}</span>
             <SearchButton />
           </PageHeader>
         </div>
+        {/* 제목 줄에 함께 두면 좁은 화면에서 제목이 두 줄로 꺾인다 */}
+        {futureNote && <p className="tabular -mt-3 mb-3 text-right">{futureNote}</p>}
         {suggest && cat && names.has(cat) && (
           <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={names.get(cat)!} />
         )}
