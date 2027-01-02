@@ -632,7 +632,7 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
       .insert({ ledger_id, name: "테스트 교통 정기권", type: "expense", amount: 700, day_of_month: 1, keyword: "버스 요금", frequency: "monthly", start_date: `${month}-01`, auto_create: false })
       .select("id").single().throwOnError();
     await db.from("recurring_items")
-      .insert({ ledger_id, name: "테스트 도시락", type: "expense", amount: 3400, day_of_month: 2, keyword: "점심 식사", frequency: "monthly", start_date: `${month}-02`, auto_create: false }).throwOnError();
+      .insert({ ledger_id, name: "테스트 도시락", type: "expense", amount: 3400, day_of_month: 2, keyword: "점심 식사", frequency: "monthly", start_date: `${month}-02`, max_count: 5, auto_create: false }).throwOnError();
 
     async function checkDetail(name: string, by: string, key: string, titles: string[], total: string, origin: "reports" | "transactions") {
       await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
@@ -682,15 +682,53 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await repeats.click();
     await expect(page.getByText("모두 4,100원, 이 달 지출의 66%예요")).toBeVisible();
     // 카테고리로 묶고, 큰 카테고리가 위로 온다
-    const groups = page.getByLabel("반복 결제별 지출").getByRole("heading", { level: 3 });
+    const groups = page.getByLabel("반복 결제별 지출").getByRole("button");
     await expect(groups).toHaveText([/^테스트 식사/, /./]);
-    await expect(page.getByRole("list", { name: "테스트 식사 반복 결제" }).getByRole("link")).toHaveText([/테스트 도시락.*3,400원/]);
+    // 처음에는 접혀 있고, 누르면 항목과 회차가 보인다
+    await expect(page.getByText("테스트 도시락")).toHaveCount(0);
+    await groups.first().click();
+    await expect(page.getByRole("list", { name: "테스트 식사 반복 결제" }).getByRole("link")).toHaveText([/테스트 도시락.*5회 중 1회차.*3,400원/]);
+    await groups.nth(1).click();
+    await page.getByRole("link", { name: /^테스트 도시락/ }).click();
+    await expect(page.getByRole("heading", { name: "테스트 도시락" })).toBeVisible();
+    await expect(page.getByText("5회 중 1회차")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("link", { name: /^테스트 도시락/ })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("report-recurring.png"), fullPage: true });
     await checkDetail("테스트 교통 정기권", "recurring", repeat!.id, ["버스 요금"], "700원", "reports");
+    await expect(repeats).toBeChecked();
+    await expect(page.getByRole("link", { name: /^테스트 교통 정기권/ })).toBeVisible();
+    await expect(page.getByText("테스트 도시락")).toHaveCount(0);
+
+    // 반복 결제와 그 외 지출로 양분해 보여 준다
+    const split = page.getByRole("region", { name: "반복 결제와 그 외 지출" });
+    await expect(split.getByRole("link")).toHaveText([/반복 결제 66%4,100원/, /그 외 지출 34%2,100원/]);
+    await split.getByRole("link", { name: /그 외 지출/ }).click();
+    await expect(page.getByRole("heading", { name: "반복 결제 아닌 지출" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "지출 합계" }).getByText("2,100원", { exact: true })).toBeVisible();
+    await page.goBack();
+    await split.getByRole("link", { name: /반복 결제/ }).click();
     await expect(repeats).toBeChecked();
     await page.getByRole("link", { name: "이전 달" }).click();
     await expect(page).toHaveURL(url => url.searchParams.get("month") !== month && url.searchParams.get("by") === "recurring");
     await expect(page.getByText("이 달에 나간 반복 결제가 없어요")).toBeVisible();
+
+    // 미리 등록된 내역이 있으면 그 달까지 넘어가고, 지난달과 비교하지 않는다
+    const nextDay = new Date(Date.UTC(y, m, 3)).toISOString().slice(0, 10);
+    await page.goto(`/reports?month=${month}`);
+    await expect(page.getByRole("link", { name: "다음 달" })).toHaveCount(0);
+    await db.from("transactions").insert({ ...base, title: "버스 요금", amount: 700, category_id: travel, occurred_on: nextDay }).throwOnError();
+    await page.goto(`/reports?month=${month}`);
+    await page.getByRole("link", { name: "다음 달" }).click();
+    const plan = page.getByRole("region", { name: "지출 요약" });
+    await expect(plan.getByText(`${Number(nextDay.slice(5, 7))}월에 나갈 예정인 돈`)).toBeVisible();
+    await expect(plan.getByText("700원", { exact: true }).first()).toBeVisible();
+    await expect(plan.getByText(/썼어요|평균/)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "다음 달" })).toHaveCount(0);
+    await repeats.click();
+    await expect(page.getByRole("heading", { name: "반복해서 나갈 돈" })).toBeVisible();
+    await groups.first().click();
+    await expect(page.getByRole("link", { name: /^테스트 교통 정기권/ })).toBeVisible();
 
     await page.goto(`/transactions?month=${month}`);
     await page.locator("summary").filter({ hasText: "카테고리별 지출" }).click();

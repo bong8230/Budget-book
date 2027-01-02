@@ -64,6 +64,7 @@ export function TransactionTable({ items, openDay, openAll = false, scroll = fal
                         <span className="flex items-baseline gap-1.5">
                           {day > today && <span className="shrink-0 text-xs font-semibold text-muted">예정</span>}
                           <span className="truncate">{r.title || "내역"}{r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}</span>
+                          {r.round && <span className="shrink-0 text-xs text-muted">{r.round.total}회 중 {r.round.round}회차</span>}
                         </span>
                         <span className="block truncate text-xs text-muted">
                           {[r.categoryName ?? (r.type === "transfer" ? "이체" : "미분류"), r.paymentMethodName ?? r.payment].filter(Boolean).join(" · ")}

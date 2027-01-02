@@ -3,6 +3,8 @@ import { formatSigned } from "./format";
 import { SwipeRow } from "./swipe-row";
 
 export type TransactionRow = {
+  /** 총 횟수가 정해진 반복 결제의 회차 */
+  round?: { round: number; total: number };
   id: string;
   type: "income" | "expense" | "transfer";
   amount: number;

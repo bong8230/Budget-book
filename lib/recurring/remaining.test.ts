@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { monthlyDue, paidThroughChoices, paymentsLeft, recurringProgress } from './remaining';
-import type { RecurringItem } from '@/lib/db/types';
+import { monthlyDue, paidThroughChoices, paymentsLeft, recurringProgress, roundOf, roundsOf } from './remaining';
+import type { RecurringItem, Transaction } from '@/lib/db/types';
 const item = (o: Partial<RecurringItem>) => ({ frequency: 'monthly', start_date: '2026-12-01', day_of_month: 1, end_date: null, max_count: null, ...o }) as RecurringItem;
 
 it('84회 중 17회를 2026년 12월 1일까지 냈으면 2032년 7월 1일에 끝난다', () => {
@@ -25,4 +25,13 @@ it('남은 금액으로 남은 횟수와 마지막 회차 금액을 구한다', 
 it('끝이 없으면 없음, 횟수로 정했으면 그 횟수를 쓴다', () => {
   expect(recurringProgress(item({}), '2027-01-02')).toBeNull();
   expect(recurringProgress(item({ max_count: 3 }), '2027-01-02')).toEqual({ left: 1, total: 3, end: '2027-02-01' });
+});
+it('내역마다 몇 회차인지 센다. 쉬는 날이라 밀리거나 조금 일찍 빠져도 같은 회차다', () => {
+  const loan = item({ id: 'r', name: '상환', keyword: '상환', type: 'expense', amount: 100, active: true, end_date: '2032-07-01', total_count: 84 });
+  expect(['2026-12-01', '2026-12-31', '2027-01-04', '2032-07-01'].map(day => roundOf(loan, day)?.round)).toEqual([17, 18, 18, 84]);
+  expect(roundOf(loan, '2026-10-01')).toBeNull();
+  expect(roundOf(item({ end_date: '2032-07-01' }), '2027-01-04')).toBeNull();
+  expect(roundOf(item({ max_count: 3 }), '2027-01-01')).toEqual({ round: 2, total: 3 });
+  const tx = (id: string, o: Partial<Transaction>) => ({ id, type: 'expense', amount: 100, title: '', memo: '', merchant: null, occurred_on: '2027-01-04', ...o }) as Transaction;
+  expect([...roundsOf([loan], [tx('a', { recurring_item_id: 'r' }), tx('b', { title: '상환', occurred_on: '2027-02-01' }), tx('c', {})])]).toEqual([['a', { round: 18, total: 84 }], ['b', { round: 19, total: 84 }]]);
 });

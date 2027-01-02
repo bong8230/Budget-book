@@ -10,6 +10,7 @@ export function toRows(
   members: Member[],
   meId: string,
   paymentMethods: PaymentMethod[] = [],
+  rounds?: Map<string, { round: number; total: number }>,
 ): TransactionRow[] {
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const methods = new Map(paymentMethods.map((p) => [p.id, p.name]));
@@ -23,6 +24,7 @@ export function toRows(
     time: t.occurred_time?.slice(0, 5) ?? entry.time,
     title: entry.title,
     note: entry.note,
+    round: rounds?.get(t.id),
     payment: entry.payment,
     categoryName: t.category_id ? (names.get(t.category_id) ?? null) : null,
     authorName: memberName(members, t.created_by, meId),

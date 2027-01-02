@@ -1,5 +1,5 @@
-import type { RecurringItem } from '@/lib/db/types';
-import { dueDates } from './index';
+import type { RecurringItem, Transaction } from '@/lib/db/types';
+import { dueDates, recurringOf } from './index';
 
 /** 기준 날짜가 속한 달에서 months 만큼 옮긴 달의 결제일. 그 달에 없는 날이면 말일 */
 export function monthlyDue(base: string, months: number, day: number): string {
@@ -25,4 +25,25 @@ export function recurringProgress(item: RecurringItem, today: string): { left: n
   if (!all.length) return null;
   const left = all.filter(due => due > today).length;
   return { left, total: item.max_count ?? (item.total_count && item.total_count >= left ? item.total_count : null), end: all[all.length - 1] };
+}
+/** 그날 나간 돈이 몇 회차인지. 총 횟수를 모르거나 반복을 시작하기 전이면 null */
+export function roundOf(item: RecurringItem, paidOn: string): { round: number; total: number } | null {
+  // 결제일보다 조금 일찍 빠져도 그 회차로 센다
+  const reach = new Date(`${paidOn}T00:00:00Z`);
+  reach.setUTCDate(reach.getUTCDate() + (item.frequency === 'weekly' ? 1 : 3));
+  const until = reach.toISOString().slice(0, 10);
+  const progress = recurringProgress(item, until);
+  if (!progress?.total || until < dueDates(item, item.start_date, progress.end)[0]) return null;
+  return { round: progress.total - progress.left, total: progress.total };
+}
+/** 거래 id → 회차. 이름과 금액으로 찾은 지출도 포함한다 */
+export function roundsOf(items: RecurringItem[], transactions: Transaction[], startDay = 1): Map<string, { round: number; total: number }> {
+  const counted = new Map(items.filter(item => item.total_count || item.max_count).map(item => [item.id, item]));
+  if (!counted.size) return new Map();
+  const owners = recurringOf(items, transactions, startDay);
+  return new Map(transactions.flatMap(tx => {
+    const item = counted.get(owners.get(tx.id) ?? tx.recurring_item_id ?? '');
+    const round = item && roundOf(item, tx.occurred_on);
+    return round ? [[tx.id, round] as const] : [];
+  }));
 }

@@ -1,7 +1,7 @@
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import { getAppContext } from "@/app/_lib/context";
 import { sumByType, toRows } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods, listTransactions, searchTransactions } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listRecurring, listTransactions, searchTransactions } from "@/lib/db/queries";
 import { countComments } from "@/lib/db/comments";
 import { MonthSwipe } from "@/components/month-swipe";
 import { MonthSwitcher } from "@/components/month-switcher";
@@ -11,6 +11,7 @@ import { MonthCalendar } from "@/components/month-calendar";
 import Link from "next/link";
 import { periodOf } from "@/lib/period";
 import { PageHeader } from "@/components/page-header";
+import { roundsOf } from "@/lib/recurring/remaining";
 import { detailKey, detailUrl } from "@/lib/report/detail";
 import { dayUrl, formatWon, isMonthKey, monthLabel } from "@/components/format";
 
@@ -30,10 +31,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const pickedDay = rawDay && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawDay) ? rawDay : null;
   const month = pickedDay ? periodOf(pickedDay, startDay) : isMonthKey(raw) ? raw : periodOf(today, startDay);
 
-  const [{ data: txs, error }, { data: categories }, { data: methods }, comments] = await Promise.all([
+  const [{ data: txs, error }, { data: categories }, { data: methods }, { data: recurring }, comments] = await Promise.all([
     query ? searchTransactions(db, ledger.id, query) : listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
+    listRecurring(db, ledger.id),
     countComments(db, ledger.id),
   ]);
   if (error) throw error;
@@ -41,7 +43,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const { income, expense } = sumByType(transactions);
   const futureExpense = sumByType(transactions.filter((t) => t.occurred_on > today)).expense;
   const futureNote = futureExpense > 0 && <small className="block text-xs font-normal text-muted">아직 나가지 않은 {formatWon(futureExpense)} 포함</small>;
-  const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? []);
+  const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? [], roundsOf(recurring ?? [], transactions, startDay));
   if (query) {
     return (
       <div className="space-y-4">

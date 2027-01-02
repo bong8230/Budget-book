@@ -8,6 +8,7 @@ import { countComments } from "@/lib/db/comments";
 import { listCategories, listPaymentMethods, listRecurring, listTransactionsRange } from "@/lib/db/queries";
 import { periodLabel, periodRange } from "@/lib/period";
 import { recurringOf } from "@/lib/recurring";
+import { roundsOf } from "@/lib/recurring/remaining";
 import { detailKey } from "@/lib/report/detail";
 
 export const metadata = { title: "지출 목록 · 우리집 가계부" };
@@ -29,7 +30,7 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
     listTransactionsRange(db, ledger.id, month, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
-    by === "recurring" ? listRecurring(db, ledger.id) : { data: [], error: null },
+    listRecurring(db, ledger.id),
     countComments(db, ledger.id),
   ]);
   if (error) throw error;
@@ -38,13 +39,16 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
   const methodNames = new Map((methods ?? []).map((m) => [m.id, m.name]));
   const items = recurring ?? [];
   const title =
-    by === "recurring" ? items.find((i) => i.id === key)?.name : by === "category" ? (key ? names.get(key) : "미분류") : key || "결제수단 없음";
+    by === "recurring" ? (key ? items.find((i) => i.id === key)?.name : "반복 결제 아닌 지출") : by === "category" ? (key ? names.get(key) : "미분류") : key || "결제수단 없음";
   if (!title) notFound();
 
   const owners = recurringOf(items, txs ?? [], startDay);
-  const picked = (txs ?? []).filter((t) => t.type === "expense" && (by === "recurring" ? owners.get(t.id) : detailKey(t, by, names, methodNames)) === key);
+  const picked = (txs ?? []).filter((t) => t.type === "expense" && (by === "recurring" ? (owners.get(t.id) ?? "") : detailKey(t, by, names, methodNames)) === key);
   const total = picked.reduce((sum, t) => sum + Number(t.amount), 0);
-  const back = text("from") === "transactions" ? `/transactions?month=${month}` : `/reports?month=${month}${by === "category" ? "" : `&by=${by}`}#breakdown`;
+  // 반복 결제는 보던 카테고리가 펼쳐진 채로 돌아간다
+  const view = by === "category" ? "" : by === "payment" ? "&by=payment" : `&by=recurring&open=${encodeURIComponent(key)}`;
+  const back =
+    text("from") === "transactions" ? `/transactions?month=${month}` : by === "recurring" && !key ? `/reports?month=${month}` : `/reports?month=${month}${view}#breakdown`;
 
   return (
     <>
@@ -59,7 +63,7 @@ export default async function SpendingDetailPage({ searchParams }: { searchParam
           <span className="text-sm text-muted">{picked.length}건</span>
         </p>
       </section>
-      <TransactionTable items={toRows(picked, categories ?? [], members, user.id, methods ?? [])} comments={comments} openAll />
+      <TransactionTable items={toRows(picked, categories ?? [], members, user.id, methods ?? [], roundsOf(items, picked, startDay))} comments={comments} openAll />
     </>
   );
 }
