@@ -1,5 +1,5 @@
 import 'server-only';
-import { createClient as createAdmin } from '@supabase/supabase-js';
+import { createClient as createAdmin, type SupabaseClient } from '@supabase/supabase-js';
 // web-push 4 는 default export 가 없는 ESM 이다. `import webpush from` 은 운영에서 undefined 가 된다
 import * as webpush from 'web-push';
 import { createClient } from '@/lib/db/server';
@@ -8,11 +8,23 @@ export type PushPayload = { title: string; body: string; url: string; id?: strin
 /** expired: 만료돼서 지운 기기 수. 받지 못한 것이지만 서버 오류는 아니라 failed와 따로 센다 */
 export type PushResult = { attempted: number; failed: number; expired: number };
 
+/** 앱의 종 화면에서 다시 볼 수 있게 30일 동안 남긴다. 남기지 못해도 알림은 보낸다 */
+async function keepNotice(admin: SupabaseClient, ledgerId: string, userIds: string[], payload: PushPayload): Promise<void> {
+  try {
+    const { error } = await admin.from('notices').insert(userIds.map(user_id => ({ ledger_id: ledgerId, user_id, title: payload.title, body: payload.body, url: payload.url })));
+    if (error) console.error('push: cannot keep notice', error.message);
+    await admin.from('notices').delete().eq('ledger_id', ledgerId).lt('created_at', new Date(Date.now() - 30 * 86_400_000).toISOString());
+  } catch (error) { console.error('push: cannot keep notice', (error as Error).message); }
+}
+
 /** Server-internal delivery. Failures are isolated from the transaction/import itself. */
 export async function notifyUsers(ledgerId: string, userIds: string[], payload: PushPayload, onlyEndpoint?: string): Promise<PushResult> {
   if (!userIds.length) return { attempted: 0, failed: 0, expired: 0 };
-  if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return { attempted: 0, failed: 1, expired: 0 };
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return { attempted: 0, failed: 1, expired: 0 };
   const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  // 한 기기로만 보내는 것은 시험 알림이라 남기지 않는다
+  if (!onlyEndpoint) await keepNotice(admin, ledgerId, userIds, payload);
+  if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return { attempted: 0, failed: 1, expired: 0 };
   const { data: rows, error } = await admin.from('push_subscriptions').select('id,endpoint,p256dh,auth').eq('ledger_id', ledgerId).in('owner_id', userIds);
   if (error || !rows) { console.error('push: cannot load subscriptions', error?.message); return { attempted: 0, failed: 1, expired: 0 }; }
   const data = onlyEndpoint ? rows.filter(row => row.endpoint === onlyEndpoint) : rows;

@@ -1,15 +1,16 @@
 import { RuleSuggestion } from "@/components/rule-suggestion";
 import { getAppContext } from "@/app/_lib/context";
-import { sumByType, toRows } from "@/app/_lib/rows";
-import { listCategories, listPaymentMethods, listRecurring, listTransactions, searchTransactions } from "@/lib/db/queries";
+import { sumByType, toOptions, toRows } from "@/app/_lib/rows";
+import { listCategories, listPaymentMethods, listRecurring, listTransactions, findTransactions } from "@/lib/db/queries";
 import { countComments } from "@/lib/db/comments";
 import { MonthSwipe } from "@/components/month-swipe";
 import { MonthSwitcher } from "@/components/month-switcher";
-import { SearchButton, SearchForm } from "@/components/transaction-search";
+import { SearchButton, SearchPanel } from "@/components/transaction-search";
 import { TransactionTable } from "@/components/transaction-table";
 import { MonthCalendar } from "@/components/month-calendar";
 import Link from "next/link";
 import { periodOf } from "@/lib/period";
+import { conditionCount, readFilter } from "@/lib/search";
 import { PageHeader } from "@/components/page-header";
 import { roundsOf } from "@/lib/recurring/remaining";
 import { detailKey, detailUrl } from "@/lib/report/detail";
@@ -21,9 +22,12 @@ function seoulToday() {
 
 export const metadata = { title: "내역 · 우리집 가계부" };
 
-export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; day?: string; suggest?: string; cat?: string; q?: string | string[] }> }) {
-  const { month: raw, view, day: rawDay, suggest, cat, q } = await searchParams;
-  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
+export default async function TransactionsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined> & { month?: string; view?: string; day?: string; suggest?: string; cat?: string }> }) {
+  const params = await searchParams;
+  const { month: raw, view, day: rawDay, suggest, cat } = params;
+  const filter = readFilter(params);
+  const filtered = Boolean(filter.q) || conditionCount(filter) > 0;
+  const searching = filtered || params.search === "1";
   const today = seoulToday();
   const calendar = view !== "list"; // 기본은 달력
   const { db, user, ledger, members, startDay } = await getAppContext();
@@ -32,7 +36,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const month = pickedDay ? periodOf(pickedDay, startDay) : isMonthKey(raw) ? raw : periodOf(today, startDay);
 
   const [{ data: txs, error }, { data: categories }, { data: methods }, { data: recurring }, comments] = await Promise.all([
-    query ? searchTransactions(db, ledger.id, query) : listTransactions(db, ledger.id, month, startDay),
+    searching ? (filtered ? findTransactions(db, ledger.id, filter) : { data: [], error: null }) : listTransactions(db, ledger.id, month, startDay),
     listCategories(db, ledger.id),
     listPaymentMethods(db, ledger.id),
     listRecurring(db, ledger.id),
@@ -44,12 +48,17 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const futureExpense = sumByType(transactions.filter((t) => t.occurred_on > today)).expense;
   const futureNote = futureExpense > 0 && <small className="block text-xs font-normal text-muted">아직 나가지 않은 {formatWon(futureExpense)} 포함</small>;
   const rows = toRows(transactions, categories ?? [], members, user.id, methods ?? [], roundsOf(recurring ?? [], transactions, startDay));
-  if (query) {
+  if (searching) {
+    const options = {
+      categories: toOptions(categories ?? []),
+      payments: (methods ?? []).map((m) => ({ id: m.id as string, name: m.name as string })),
+      authors: members.map((m) => ({ id: m.userId, name: m.userId === user.id ? "나" : m.name })),
+    };
     return (
       <div className="space-y-4">
-        <SearchForm query={query} />
-        <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}{futureNote}</p>
-        {rows.length ? <TransactionTable key={query} items={rows} comments={comments} openAll /> : (
+        <SearchPanel filter={filter} options={options} open={!filtered} />
+        {filtered && <p className="tabular text-sm font-semibold">{rows.length === 300 ? "최근 " : ""}{rows.length}건 · 지출 합계 {formatWon(expense)}{income > 0 && ` · 수입 합계 ${formatWon(income)}`}{futureNote}</p>}
+        {!filtered ? null : rows.length ? <TransactionTable key={JSON.stringify(filter)} items={rows} comments={comments} openAll /> : (
           <p className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">검색 결과가 없어요</p>
         )}
       </div>

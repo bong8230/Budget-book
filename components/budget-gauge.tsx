@@ -38,7 +38,7 @@ export function BudgetGauge({ limit, spent: all, fixed, future, withRecurring, i
     <section aria-label="이번 달 요약" className="overflow-hidden rounded-2xl border border-line bg-surface">
       <div className="p-5">
         {limit ? <Remaining limit={limit} spent={spent} reserved={reserved} daysLeft={daysLeft} elapsed={elapsed} /> : <Spent spent={spent} />}
-        {(fixed > 0 || !on) && (
+        {fixed > 0 && (
           <div role="radiogroup" aria-label="이번 달 지출에 반복 결제" className="mt-4 flex rounded-full border border-line p-0.5 text-sm">
             {[true, false].map((value) => (
               <button

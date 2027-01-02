@@ -2,17 +2,53 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { conditionCount, type SearchFilter } from "@/lib/search";
+import { SearchConditions, type SearchOptions } from "./search-conditions";
 
-/** 검색 결과 화면에서는 query 가 있고, 펼친 검색칸에서는 onClose 가 있다 */
-export function SearchForm({ query = "", onClose }: { query?: string; onClose?: () => void }) {
+/** 검색 화면. 검색어와 여러 조건을 함께 쓴다. open: 조건을 펼친 채로 연다 */
+export function SearchPanel({ filter, options, open }: { filter: SearchFilter; options: SearchOptions; open: boolean }) {
+  const count = conditionCount(filter);
+  return (
+    <form key={JSON.stringify(filter)} action="/transactions" method="get" role="search" className="space-y-2">
+      <input type="hidden" name="search" value="1" />
+      <div className="flex items-center gap-2">
+        <input type="search" name="q" aria-label="내역 검색" placeholder="지출내역, 메모, 가게 이름" defaultValue={filter.q} className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3" />
+        <button type="submit" className="h-11 shrink-0 rounded-xl bg-accent px-3.5 font-semibold text-accent-ink">
+          검색
+        </button>
+        <Link href="/transactions" className="shrink-0 px-1.5 py-3 text-sm text-muted">
+          닫기
+        </Link>
+      </div>
+      <details open={open} className="group rounded-2xl border border-line bg-surface">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          상세 조건{count > 0 && <span className="ml-1.5 text-accent">{count}개 적용 중</span>}
+          <span aria-hidden className="ml-auto text-muted transition-transform group-open:rotate-90">
+            ›
+          </span>
+        </summary>
+        <div className="border-t border-line p-4">
+          <SearchConditions filter={filter} options={options} />
+          {count > 0 && (
+            <Link href={`/transactions?search=1${filter.q ? `&q=${encodeURIComponent(filter.q)}` : ""}`} className="mt-2 block py-2 text-center text-sm text-muted">
+              조건 지우기
+            </Link>
+          )}
+        </div>
+      </details>
+    </form>
+  );
+}
+
+/** 돋보기로 펼친 검색칸 */
+function SearchForm({ onClose }: { onClose: () => void }) {
   return (
     <form
-      key={query}
       action="/transactions"
       method="get"
       role="search"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onClose?.();
+        if (e.key === "Escape") onClose();
       }}
       className="flex w-full items-center gap-2"
     >
@@ -20,25 +56,20 @@ export function SearchForm({ query = "", onClose }: { query?: string; onClose?: 
         type="search"
         name="q"
         required
-        // 돋보기를 눌러 연 경우에만 바로 입력할 수 있게 한다
-        autoFocus={Boolean(onClose)}
+        autoFocus
         aria-label="내역 검색"
         placeholder="지출내역, 메모, 가게 이름"
-        defaultValue={query}
         className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3"
       />
       <button type="submit" className="h-11 shrink-0 rounded-xl bg-accent px-3.5 font-semibold text-accent-ink">
         검색
       </button>
-      {onClose ? (
-        <button type="button" onClick={onClose} className="h-11 shrink-0 px-1.5 text-sm text-muted">
-          닫기
-        </button>
-      ) : (
-        <Link href="/transactions" className="shrink-0 px-1.5 py-3 text-sm text-muted">
-          닫기
-        </Link>
-      )}
+      <Link href="/transactions?search=1" className="shrink-0 py-3 text-sm text-accent">
+        상세
+      </Link>
+      <button type="button" onClick={onClose} className="h-11 shrink-0 pr-1.5 text-sm text-muted">
+        닫기
+      </button>
     </form>
   );
 }

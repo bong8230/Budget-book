@@ -1,3 +1,4 @@
+import type { SearchFilter } from '@/lib/search';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, ImportItem, TransactionType, Transaction, PaymentMethod, Rule, RecurringItem, InstallmentPlan, InstallmentStatus, JoinRequest, MyJoinRequest } from '@/lib/db/types';
 import { recurringStatus, recurringSuggestions, type SkippedDate } from '@/lib/recurring';
@@ -267,7 +268,19 @@ export async function getAiUsageSummary(db: SupabaseClient, ledgerId: string, mo
   return { spentKrw: Number(row?.spent_krw ?? 0), reservedKrw: Number(row?.reserved_krw ?? 0) };
 }
 
-export async function searchTransactions(db: SupabaseClient, ledgerId: string, query: string) {
-  const { data, error } = await db.rpc('search_transactions', { target_ledger: ledgerId, query, max_rows: 300 });
+/** 조건에 맞는 최근 내역 300건까지 */
+export async function findTransactions(db: SupabaseClient, ledgerId: string, f: SearchFilter) {
+  const { data, error } = await db.rpc('find_transactions', {
+    target_ledger: ledgerId, query: f.q || null, from_date: f.from || null, to_date: f.to || null, kind: f.type || null,
+    category_key: f.category || null, payment_key: f.payment || null, min_amount: f.min ? Number(f.min) : null, max_amount: f.max ? Number(f.max) : null,
+    repeating: f.repeat ? f.repeat === 'only' : null, author: f.author || null, max_rows: 300,
+  });
   return { data: data as Transaction[] | null, error };
+}
+/** 내가 받은 앱 알림 (최근 30일) */
+export async function listNotices(db: SupabaseClient, ledgerId: string, userId: string) {
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const { data, error } = await db.from('notices').select('id,title,body,url,created_at').eq('ledger_id', ledgerId).eq('user_id', userId).gte('created_at', since).order('created_at', { ascending: false }).limit(100);
+  if (error) throw error;
+  return data as { id: string; title: string; body: string; url: string; created_at: string }[];
 }

@@ -5,13 +5,14 @@ import Link from "next/link";
 import { estimateWon, foreignAmount, foreignLabel } from "@/lib/import/foreign";
 import { importTime, readPending } from "@/lib/import/parse";
 import { getAppContext, memberName } from "@/app/_lib/context";
-import { listCategories, listPaymentMethods, listCancelable, listIgnoredImports, listPendingImports } from "@/lib/db/queries";
+import { listCategories, listPaymentMethods, listCancelable, listIgnoredImports, listNotices, listPendingImports } from "@/lib/db/queries";
 import type { ImportItem } from "@/lib/db/types";
 import { cancelCandidates, isCancellation } from "@/lib/import/cancel";
 import { dayLabel, formatSigned, formatWon, todayIso } from "@/components/format";
 import { blockValue } from "@/lib/import/block";
 import { blockImportAction, cancelPaymentAction, ignoreImportAction, mergeImportAction, quickAcceptImportAction, returnImportAction, shareImportAction } from "../actions";
 import { IgnoredImports } from "./ignored";
+import { Notices } from "./notices";
 
 export const metadata = { title: "확인 대기 · 우리집 가계부" };
 
@@ -39,9 +40,22 @@ const DONE: Record<string, string> = {
   rule: "규칙을 만들었어요. 다음부터 같은 내역은 자동으로 분류돼요.",
 };
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; suggest?: string; cat?: string }> }) {
-  const { error, done, suggest, cat } = await searchParams;
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string; suggest?: string; cat?: string; tab?: string }> }) {
+  const { error, done, suggest, cat, tab } = await searchParams;
   const { db, ledger, user, members } = await getAppContext();
+  if (tab === "notices") {
+    const notices = await listNotices(db, ledger.id, user.id);
+    return (
+      <div className="space-y-4">
+        <div>
+          <PageHeader title="알림" back="/" />
+          <Tabs notices />
+        </div>
+        <Notices items={notices} />
+        <p className="px-1 text-xs text-muted">앱으로 온 알림을 30일 동안 보여 줘요.</p>
+      </div>
+    );
+  }
   const [{ data }, { data: categories }, { data: methods }, ignored] = await Promise.all([
     listPendingImports(db, ledger.id),
     listCategories(db, ledger.id),
@@ -93,8 +107,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <RuleSuggestion keyword={suggest.slice(0, 40)} categoryId={cat} categoryName={(categories ?? []).find((c) => c.id === cat)!.name} />
       )}
       <div>
-        <PageHeader title="확인 대기" back="/" />
-        <p className="-mt-2 px-1 text-sm text-muted">내 입출금 알림과 함께 쓰는 사람이 공유한 내역이에요. 내 알림은 부탁하거나 함께 보기로 한 카드만 상대에게 보여요.</p>
+        <PageHeader title="알림" back="/" />
+        <Tabs />
+        <p className="mt-3 px-1 text-sm text-muted">내 입출금 알림과 함께 쓰는 사람이 공유한 내역이에요. 내 알림은 부탁하거나 함께 보기로 한 카드만 상대에게 보여요.</p>
       </div>
 
       {error && ERRORS[error] && (
@@ -303,5 +318,20 @@ function InboxCard({ item, sender, recipient, hasPartner, originals = [], foreig
         </Link>
       )}
     </li>
+  );
+}
+
+function Tabs({ notices = false }: { notices?: boolean }) {
+  return (
+    <nav aria-label="알림 종류" className="flex rounded-full border border-line bg-surface p-0.5 text-center text-sm">
+      {[
+        { href: "/inbox", label: "확인 대기", current: !notices },
+        { href: "/inbox?tab=notices", label: "받은 알림", current: notices },
+      ].map((t) => (
+        <Link key={t.href} href={t.href} replace aria-current={t.current ? "page" : undefined} className={`flex-1 rounded-full py-2 ${t.current ? "bg-accent font-semibold text-accent-ink" : "text-muted"}`}>
+          {t.label}
+        </Link>
+      ))}
+    </nav>
   );
 }

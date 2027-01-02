@@ -17,11 +17,18 @@ export function pieSlices(data: { name: string; amount: number }[]): Slice[] {
   });
 }
 
-/** 조각의 옆면 중 앞에서 보이는 구간 (각도 0~π 가 앞쪽) */
-export function visibleSide(start: number, end: number): [number, number][] {
-  return [-2, 0, 2].flatMap((turn) => {
-    const from = Math.max(start, turn * Math.PI);
-    const to = Math.min(end, (turn + 1) * Math.PI);
-    return to - from > 1e-6 ? [[from, to] as [number, number]] : [];
-  });
+/** 모서리가 둥근 고리 조각. corner 만큼 안쪽으로 그리고 같은 색 선을 두르면 모서리가 둥글어진다 */
+export function ringPath(start: number, end: number, inner: number, outer: number, corner: number, gap: number): string {
+  const middle = (start + end) / 2;
+  const [near, far] = [inner + corner, outer - corner];
+  const at = (radius: number, angle: number) => `${(radius * Math.cos(angle)).toFixed(2)},${(radius * Math.sin(angle)).toFixed(2)}`;
+  // 아주 작은 조각은 가운데로 모아 뒤집히지 않게 한다
+  const edges = (radius: number) => {
+    const pad = (gap / 2 + corner) / radius;
+    return [Math.min(middle, start + pad), Math.max(middle, end - pad)] as const;
+  };
+  const [a, b] = edges(far);
+  const [c, d] = edges(near);
+  const large = (from: number, to: number) => (to - from > Math.PI ? 1 : 0);
+  return `M${at(far, a)}A${far},${far} 0 ${large(a, b)} 1 ${at(far, b)}L${at(near, d)}A${near},${near} 0 ${large(c, d)} 0 ${at(near, c)}Z`;
 }

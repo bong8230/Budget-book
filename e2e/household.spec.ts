@@ -723,21 +723,22 @@ test("리포트와 달력에서 분류별 지출을 누르면 해당 월의 내�
     await expect(page).toHaveURL(url => url.searchParams.get("month") !== month && url.searchParams.get("by") === "recurring");
     await expect(page.getByText("이 달에 나간 반복 결제가 없어요")).toBeVisible();
 
-    // 입체 원형 그래프는 목록과 같은 비율을 보여 주고, 조각을 누르면 금액이 보인다
+    // 원형 그래프는 목록과 같은 비율을 보여 주고, 조각을 누르면 금액이 보인다
     await page.goto(`/reports?month=${month}`);
     await expect(page.getByRole("img", { name: /원형 그래프\. 테스트 식사 74%, 미분류 15%, 테스트 이동 11%/ })).toBeVisible();
     await page.getByRole("img", { name: /원형 그래프/ }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath("pie.png") });
 
-    // 홈 지출은 리포트와 같고, 반복 결제를 빼고 볼 수 있다. 고른 것은 다시 열어도 유지된다
+    // 홈 지출은 처음에 반복 결제를 빼고 보여 주고, 포함하면 리포트와 같다. 고른 것은 다시 열어도 유지된다
     await page.goto("/");
     const home = page.getByRole("region", { name: "이번 달 요약" });
-    await expect(home.getByText("6,200원").first()).toBeVisible();
-    await home.getByRole("radio", { name: "반복 결제 빼고" }).click();
-    await expect(home.getByText("2,100원").first()).toBeVisible();
-    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "home-recurring")?.value).toBe("off");
-    await page.reload();
     await expect(home.getByRole("radio", { name: "반복 결제 빼고" })).toBeChecked();
+    await expect(home.getByText("2,100원").first()).toBeVisible();
+    await home.getByRole("radio", { name: "반복 결제 포함" }).click();
+    await expect(home.getByText("6,200원").first()).toBeVisible();
+    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "home-recurring")?.value).toBe("on");
+    await page.reload();
+    await expect(home.getByRole("radio", { name: "반복 결제 포함" })).toBeChecked();
     await page.screenshot({ path: test.info().outputPath("home.png") });
 
     // 미리 등록된 내역이 있으면 그 달까지 넘어가고, 지난달과 비교하지 않는다
@@ -878,6 +879,12 @@ test("메시지를 보내면 배우자에게 보이고 남에게는 안 보인�
   const received = page.getByRole("listitem").filter({ hasText: "우유 사다 주세요" });
   await expect(received).toBeVisible();
   await expect(received).not.toContainText("나");
+  // 종 모양에서 지난 알림을 다시 볼 수 있다
+  await page.goto("/");
+  await page.getByRole("link", { name: /^확인 대기/ }).click();
+  await page.getByRole("link", { name: "받은 알림" }).click();
+  await expect(page.getByRole("list", { name: "받은 알림" }).getByRole("link", { name: /우유 사다 주세요/ })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("notices.png") });
 
   await context.clearCookies();
   await signIn(context, carol, baseURL!);
@@ -1575,6 +1582,24 @@ test("지출내역과 메모를 나눠 적고, 다음에 자동으로 채우고,
   await expect(page.getByText(/2건/)).toBeVisible();
   await search("E2E없는내역%");
   await expect(page.getByRole("link", { name: /E2E가스비/ })).toHaveCount(0);
+
+  // 여러 조건으로 좁혀 찾는다
+  await page.goto("/transactions");
+  await page.getByRole("button", { name: "검색 열기" }).click();
+  await page.getByRole("link", { name: "상세", exact: true }).click();
+  await page.getByRole("button", { name: "이번 달" }).click();
+  await page.getByLabel("최소 금액").fill("32,500");
+  await page.getByLabel("최대 금액").fill("33,000");
+  await page.getByLabel("종류").selectOption("expense");
+  await page.screenshot({ path: test.info().outputPath("search.png"), fullPage: true });
+  await page.getByRole("button", { name: "이 조건으로 찾기" }).click();
+  await expect(page.getByText("3개 적용 중")).toBeVisible();
+  await expect(page.getByRole("link", { name: /E2E난방비/ })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: /E2E가스비/ })).toHaveCount(0);
+  await page.getByText("상세 조건").click();
+  await page.getByLabel("반복 결제").selectOption("only");
+  await page.getByRole("button", { name: "이 조건으로 찾기" }).click();
+  await expect(page.getByText("검색 결과가 없어요")).toBeVisible();
 
   const { data: member } = await admin().from("ledger_members").select("ledger_id").eq("user_id", alice.id).single();
   await admin().from("transactions").delete().eq("ledger_id", member!.ledger_id).in("title", ["E2E가스비", "E2E난방비"]);
