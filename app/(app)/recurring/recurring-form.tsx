@@ -8,7 +8,7 @@ import { Field, FormError, SubmitButton, inputClass, useGo } from "@/components/
 import { saveRecurringAction } from "../actions";
 import { todayIso } from "@/components/format";
 import { recurringProgress } from "@/lib/recurring/remaining";
-import { RemainingFields } from "./remaining-fields";
+import { RemainingFields } from "@/components/remaining-fields";
 
 const fmt = new Intl.NumberFormat("ko-KR");
 
@@ -93,7 +93,7 @@ export function RecurringForm({ item, initial, categories, paymentMethods }: Pro
         <RemainingFields
           key={endMode}
           mode={endMode}
-          day={Number(startDate.slice(8)) || 1}
+          startDate={startDate || todayIso()}
           amount={Number(amount.replaceAll(",", ""))}
           initial={endMode === "paid" && progress?.total ? { total: progress.total, paid: progress.total - progress.left } : undefined}
         />

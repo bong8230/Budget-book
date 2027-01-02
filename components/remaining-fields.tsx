@@ -10,15 +10,16 @@ const fmt = new Intl.NumberFormat("ko-KR");
 const digits = (value: string, length: number) => value.replace(/\D/g, "").slice(0, length);
 const long = (iso: string) => `${iso.slice(0, 4)}년 ${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8))}일`;
 
-type Props = { mode: "paid" | "balance"; day: number; amount: number; /** 수정할 때: 총 횟수와 오늘까지 낸 횟수 */ initial?: { total: number; paid: number } };
+type Props = { mode: "paid" | "balance"; /** 첫 결제일 */ startDate: string; amount: number; /** 수정할 때: 총 횟수와 오늘까지 낸 횟수 */ initial?: { total: number; paid: number } };
 
 /** 낸 횟수나 남은 금액으로 마지막 결제일을 구한다. 계산한 날짜를 끝나는 날로 저장한다 */
-export function RemainingFields({ mode, day, amount, initial }: Props) {
+export function RemainingFields({ mode, startDate, amount, initial }: Props) {
   const [total, setTotal] = useState(initial ? String(initial.total) : "");
   const [paid, setPaid] = useState(initial ? String(initial.paid) : "");
   const [balance, setBalance] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
-  const { dates, latest } = paidThroughChoices(day, todayIso());
+  const day = Number(startDate.slice(8));
+  const { dates, latest } = paidThroughChoices(startDate, todayIso(), mode === "paid" && paid ? Number(paid) : null);
   // 시작일을 바꿔 결제일이 달라지면 고른 날짜가 목록에서 사라진다
   const through = picked && dates.includes(picked) ? picked : latest;
 

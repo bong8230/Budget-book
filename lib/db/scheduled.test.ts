@@ -41,6 +41,7 @@ describe('installments and recurring SQL', () => {
     expect((await db.query('select id from public.installment_plans where id=$1',[id])).rows).toHaveLength(0);
   });
   it('rejects a zero-won installment and a forged author', async () => {
+    await expect(db.query("select public.create_installment($1,$2,1000,121,'2024-01-01',null,null,null,'')",[ledger,alice])).rejects.toThrow();
     await expect(db.query("select public.create_installment($1,$2,1,3,'2024-01-01',null,null,null,'')",[ledger,alice])).rejects.toThrow();
     await expect(db.query("select public.create_installment($1,$2,30,3,'2024-01-01',null,null,null,'')",[ledger,bob])).rejects.toThrow();
   });

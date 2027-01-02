@@ -15,8 +15,14 @@ it('그 달에 없는 날은 말일로 맞추고 다음 달에는 원래 날로 
   expect(monthlyDue('2027-02-28', 1, 31)).toBe('2027-03-31');
 });
 it('어디까지 냈는지는 오늘까지의 마지막 결제일을 먼저 고른다', () => {
-  expect(paidThroughChoices(1, '2027-01-02')).toMatchObject({ latest: '2027-01-01', dates: ['2027-02-01', '2027-01-01', '2026-12-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01'] });
-  expect(paidThroughChoices(31, '2027-01-02').latest).toBe('2026-12-31');
+  expect(paidThroughChoices('2026-12-01', '2027-01-02', 17)).toEqual({ latest: '2027-01-01', dates: ['2027-01-01', '2026-12-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01'] });
+  expect(paidThroughChoices('2026-12-31', '2027-01-02').latest).toBe('2026-12-31');
+});
+it('첫 결제일이 나중이거나 한 번도 내지 않았으면 첫 결제일부터 센다', () => {
+  const end = (start: string, today: string, total: number, paid: number) => monthlyDue(paidThroughChoices(start, today, paid).latest, total - paid, Number(start.slice(8)));
+  expect(end('2027-03-15', '2027-01-03', 3, 0)).toBe('2027-05-15');
+  expect(end('2027-01-01', '2027-01-03', 3, 0)).toBe('2027-03-01');
+  expect(paidThroughChoices('2026-01-01', '2027-01-03', 0).dates.at(-1)).toBe('2025-12-01');
 });
 it('남은 금액으로 남은 횟수와 마지막 회차 금액을 구한다', () => {
   expect(paymentsLeft(1000000, 300000)).toEqual({ count: 4, last: 100000 });

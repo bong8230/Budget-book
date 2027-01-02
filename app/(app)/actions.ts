@@ -1,5 +1,6 @@
 "use server";
 
+import { MAX_INSTALLMENT_MONTHS } from "@/lib/recurring/remaining";
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
@@ -130,7 +131,7 @@ const joinEntry = (v: Pick<TxValue, "title" | "memo">) => [v.title, v.memo].filt
 async function createInstallmentPlan(ctx: AppContext, v: TxValue, formData: FormData): Promise<FormState> {
   const months = Number(formData.get("months"));
   if (v.type !== "expense") return { error: "할부는 지출에만 쓸 수 있어요" };
-  if (!Number.isInteger(months) || months < 2 || months > 36) return { error: "할부 개월은 2~36개월로 골라주세요" };
+  if (!Number.isInteger(months) || months < 2 || months > MAX_INSTALLMENT_MONTHS) return { error: `할부 개월은 2~${MAX_INSTALLMENT_MONTHS}개월로 정해주세요` };
   if (v.amount < months) return { error: "금액이 할부 개월 수보다 커야 해요" };
   const { error } = await createInstallment(ctx.db, {
     ledgerId: ctx.ledger.id,
@@ -148,14 +149,28 @@ async function createInstallmentPlan(ctx: AppContext, v: TxValue, formData: Form
   redirect("/recurring?saved=installment");
 }
 
+/** 반복의 끝, 미리 등록할 기간, 쉬는 날 보정. 내역 입력과 반복 화면이 함께 쓴다 */
+function readSchedule(formData: FormData, startDate: string) {
+  const endMode = String(formData.get("endMode") ?? "none");
+  const calculated = endMode === "paid" || endMode === "balance";
+  const endDate = endMode === "date" || calculated ? String(formData.get("endDate") ?? "") : null;
+  const maxCount = endMode === "count" ? Number(formData.get("maxCount")) : null;
+  const totalCount = endMode === "paid" ? Number(formData.get("totalCount")) : null;
+  const ahead = Number(formData.get("aheadMonths") ?? 3);
+  const counts = (n: number | null) => n === null || (Number.isInteger(n) && n >= 1 && n <= 600);
+  if (calculated && !endDate) return { error: "남은 횟수를 확인해주세요" };
+  if (!counts(totalCount)) return { error: "총 횟수는 1~600 사이로 정해주세요" };
+  if (endDate !== null && (!isRealDate(endDate) || endDate < startDate)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
+  if (!counts(maxCount)) return { error: "횟수는 1~600 사이로 정해주세요" };
+  if (!Number.isInteger(ahead) || ahead < 0 || ahead > 12) return { error: "미리 등록할 기간을 골라주세요" };
+  return { end_date: endDate, max_count: maxCount, total_count: totalCount, ahead_months: ahead, shift_holidays: formData.get("shiftHolidays") === "on" };
+}
+
 async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Promise<FormState> {
   const frequency = String(formData.get("frequency"));
   if (frequency !== "weekly" && frequency !== "monthly" && frequency !== "yearly") return { error: "반복 주기를 골라주세요" };
-  const endMode = String(formData.get("endMode") ?? "none");
-  const endDate = endMode === "date" ? String(formData.get("endDate") ?? "") : null;
-  const maxCount = endMode === "count" ? Number(formData.get("maxCount")) : null;
-  if (endDate !== null && (!isRealDate(endDate) || endDate < v.occurredOn)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
-  if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
+  const schedule = readSchedule(formData, v.occurredOn);
+  if ("error" in schedule) return schedule;
   const category = v.categoryId ? (await listCategories(ctx.db, ctx.ledger.id)).data?.find((c) => c.id === v.categoryId)?.name : null;
   const name = (v.title || v.memo || category || (v.type === "income" ? "반복 수입" : "반복 지출")).slice(0, 40);
   const { data: item, error } = await addRecurring(ctx.db, {
@@ -171,8 +186,7 @@ async function createRepeat(ctx: AppContext, v: TxValue, formData: FormData): Pr
     active: true,
     frequency,
     start_date: v.occurredOn,
-    end_date: endDate,
-    max_count: maxCount,
+    ...schedule,
     auto_create: true,
   });
   if (error) return { error: "저장하지 못했어요. 다시 시도해주세요" };
@@ -692,22 +706,14 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
   const amount = parseAmount(String(formData.get("amount") ?? ""));
   const frequency = String(formData.get("frequency") ?? "monthly");
   const startDate = String(formData.get("startDate") ?? "");
-  const endMode = String(formData.get("endMode") ?? "none");
-  const endDate = endMode === "date" || endMode === "paid" || endMode === "balance" ? String(formData.get("endDate") ?? "") : null;
-  const maxCount = endMode === "count" ? Number(formData.get("maxCount")) : null;
-  const totalCount = endMode === "paid" ? Number(formData.get("totalCount")) : null;
   const autoCreate = formData.get("autoCreate") === "on";
-  const ahead = Number(formData.get("aheadMonths") ?? 3);
   if (!name) return { error: "이름을 입력해주세요" };
   if (!TYPES.includes(type)) return { error: "종류를 골라주세요" };
   if (!amount) return { error: "금액을 입력해주세요" };
   if (frequency !== "weekly" && frequency !== "monthly" && frequency !== "yearly") return { error: "주기를 골라주세요" };
   if (!isRealDate(startDate)) return { error: "시작일을 확인해주세요" };
-  if (endDate === "" && endMode !== "date") return { error: "남은 횟수를 확인해주세요" };
-  if (totalCount !== null && (!Number.isInteger(totalCount) || totalCount < 1 || totalCount > 600)) return { error: "총 횟수는 1~600 사이로 정해주세요" };
-  if (endDate !== null && (!isRealDate(endDate) || endDate < startDate)) return { error: "끝나는 날은 시작일 뒤로 정해주세요" };
-  if (maxCount !== null && (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 600)) return { error: "횟수는 1~600 사이로 정해주세요" };
-  if (!Number.isInteger(ahead) || ahead < 0 || ahead > 12) return { error: "미리 등록할 기간을 골라주세요" };
+  const schedule = readSchedule(formData, startDate);
+  if ("error" in schedule) return schedule;
 
   const ctx = await getAppContext();
   const values = {
@@ -724,12 +730,9 @@ export async function saveRecurringAction(_: FormState, formData: FormData): Pro
     start_date: startDate,
     // 시작일이 지난 날짜여도 지난 내역은 만들지 않는다. 시작일은 몇 회차인지 세는 데만 쓴다
     create_from: todayIso(),
-    end_date: endDate,
-    max_count: maxCount,
-    total_count: totalCount,
+    ...schedule,
     auto_create: autoCreate,
-    ahead_months: ahead,
-    shift_holidays: autoCreate && formData.get("shiftHolidays") === "on",
+    shift_holidays: autoCreate && schedule.shift_holidays,
   };
   const { error } = id ? await updateRecurring(ctx.db, id, values) : await addRecurring(ctx.db, { ledger_id: ctx.ledger.id, ...values });
   if (error) return { error: "저장하지 못했어요" };

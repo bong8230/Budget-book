@@ -49,12 +49,13 @@ function daysFromDue(item: RecurringItem, date: string): number {
  * 지출마다 어느 반복 결제인지: 거래 id → 반복 id.
  * 반복이 등록한 내역은 그대로 잇고, 직접 적은 내역은 그 회차(매주는 한 주, 나머지는 한 달)에 등록된 것이 없을 때만 이름과 금액으로 한 건 찾는다.
  * 등록하기 전 달의 내역도 묶어야 지난달과 비교할 수 있어서 시작일은 따지지 않는다.
+ * 달마다 따로 찾으므로 몇 달 치를 넘겨도 한 달만 넘겼을 때와 결과가 같다.
  */
 export function recurringOf(items: RecurringItem[], transactions: Transaction[], startDay = 1): Map<string, string> {
   const byId = new Map(items.map(item => [item.id, item]));
   const out = new Map<string, string>(), filled = new Set<string>();
   const slot = (item: RecurringItem, tx: Transaction) =>
-    `${item.id} ${item.frequency === 'weekly' ? Math.floor((dayNumber(tx.occurred_on) - dayNumber(item.start_date)) / 7) : periodOf(tx.occurred_on, startDay)}`;
+    `${item.id} ${periodOf(tx.occurred_on, startDay)} ${item.frequency === 'weekly' ? Math.floor((dayNumber(tx.occurred_on) - dayNumber(item.start_date)) / 7) : ''}`;
   for (const tx of transactions) {
     const item = tx.type === 'expense' && tx.recurring_item_id ? byId.get(tx.recurring_item_id) : undefined;
     if (!item) continue;

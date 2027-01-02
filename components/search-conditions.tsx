@@ -73,8 +73,8 @@ export function SearchConditions({ filter, options }: { filter: SearchFilter; op
           <span className={label}>반복 결제</span>
           <select name="repeat" defaultValue={filter.repeat} className={inputClass}>
             <option value="">전체</option>
-            <option value="only">반복 결제만</option>
-            <option value="without">반복 결제 빼고</option>
+            <option value="only">반복으로 등록된 것만</option>
+            <option value="without">반복으로 등록된 것 빼고</option>
           </select>
         </label>
         <label>

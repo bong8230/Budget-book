@@ -1207,6 +1207,42 @@ test("할부는 매달 나눠 들어가고, 반복은 지난 회차와 앞으로
   await page.goto(todayUrl);
   await expect(page.getByRole("link", { name: /E2E냉장고 \(1\/3\)/ })).toContainText("100,000원");
 
+  // 목록에 없는 개월은 직접 적는다
+  await page.goto("/transactions/new");
+  await typeAmount(page, "700000");
+  await page.getByRole("radio", { name: "할부" }).click();
+  await page.getByLabel("할부 개월").selectOption("custom");
+  await page.getByLabel("개월 수 직접 입력").fill("48");
+  await expect(page.getByText("매달 14,583원 (첫 달 14,599원)")).toBeVisible();
+  await page.getByLabel("지출내역").fill("E2E자동차");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page).toHaveURL(/\/recurring/);
+  const car = page.getByRole("region", { name: "할부" }).getByRole("listitem").filter({ hasText: "E2E자동차" });
+  await expect(car).toContainText("1/48회");
+
+  // 반복도 입력 화면에서 낸 횟수로 끝나는 날을 정한다
+  await page.goto("/transactions/new");
+  await typeAmount(page, "50000");
+  await page.getByRole("radio", { name: "반복" }).click();
+  await page.getByLabel("끝", { exact: true }).selectOption("paid");
+  await page.getByLabel("총 횟수").fill("84");
+  await page.getByLabel("낸 횟수").fill("17");
+  await expect(page.getByText(/앞으로 67회/)).toBeVisible();
+  await page.getByLabel("미리 등록").selectOption("0");
+  await page.getByLabel("쉬는 날이면 다음 평일로").check();
+  await page.getByLabel("지출내역").fill("E2E상환금");
+  await page.screenshot({ path: test.info().outputPath("repeat-form.png"), fullPage: true });
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page).toHaveURL(/\/recurring/);
+  const { data: loan } = await admin().from("recurring_items").select("id,total_count,ahead_months,shift_holidays,end_date").eq("name", "E2E상환금").single().throwOnError();
+  expect(loan).toMatchObject({ total_count: 84, ahead_months: 0, shift_holidays: true });
+  expect(loan!.end_date).toBeTruthy();
+  await admin().from("transactions").delete().eq("recurring_item_id", loan!.id).throwOnError();
+  await admin().from("recurring_items").delete().eq("id", loan!.id).throwOnError();
+  page.once("dialog", (d) => d.accept());
+  await car.getByRole("button").click();
+  await expect(car).toHaveCount(0);
+
   // 2주 전부터 매주 반복 → 지난 회차 3번(2주 전, 1주 전, 오늘)이 바로 등록된다
   const start = new Date(Date.now() + 9 * 3600_000 - 14 * 86400_000).toISOString().slice(0, 10);
   await page.goto("/transactions/new");

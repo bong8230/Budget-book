@@ -1,16 +1,27 @@
 import type { RecurringItem, Transaction } from '@/lib/db/types';
 import { dueDates, recurringOf } from './index';
 
+/** DB 의 create_installment 와 같아야 한다 */
+export const MAX_INSTALLMENT_MONTHS = 120;
+
 /** 기준 날짜가 속한 달에서 months 만큼 옮긴 달의 결제일. 그 달에 없는 날이면 말일 */
 export function monthlyDue(base: string, months: number, day: number): string {
   const [year, month] = base.split('-').map(Number);
   const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
   return new Date(Date.UTC(year, month - 1 + months, Math.min(day, last))).toISOString().slice(0, 10);
 }
-/** 어디까지 냈는지 고를 결제일. 다음 결제일부터 지난 6번까지, 최근 것이 먼저다 */
-export function paidThroughChoices(day: number, today: string): { dates: string[]; latest: string } {
-  const offset = monthlyDue(today, 0, day) <= today ? 0 : -1;
-  return { dates: [1, 0, -1, -2, -3, -4, -5].map(n => monthlyDue(today, offset + n, day)), latest: monthlyDue(today, offset, day) };
+/**
+ * 어디까지 냈는지 고를 결제일 (최근 것이 먼저)과 미리 골라 둘 날짜.
+ * 아직 시작하지 않았거나 한 번도 내지 않았으면 첫 결제일의 한 달 전부터 센다
+ */
+export function paidThroughChoices(startDate: string, today: string, paid: number | null = null): { dates: string[]; latest: string } {
+  const day = Number(startDate.slice(8));
+  const before = monthlyDue(startDate, -1, day);
+  const passed = monthlyDue(today, monthlyDue(today, 0, day) <= today ? 0 : -1, day);
+  const latest = startDate > today || paid === 0 ? before : passed;
+  const from = startDate > today ? before : passed;
+  const dates = [0, -1, -2, -3, -4, -5].map(n => monthlyDue(from, n, day));
+  return { dates: dates.includes(latest) ? dates : [...dates, latest], latest };
 }
 /** 남은 금액을 다 내려면 몇 번 더 내야 하는지와 마지막 회차의 금액 */
 export function paymentsLeft(balance: number, amount: number): { count: number; last: number } {

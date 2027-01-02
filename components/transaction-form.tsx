@@ -5,6 +5,8 @@ import { suggestForMemo, usualMemo } from "@/lib/categorize/memo";
 import { evaluate, formatExpression, pressKey, type CalcKey } from "@/lib/calc";
 import { formatWon, nowTime, todayIso } from "./format";
 import { TimePicker } from "./time-picker";
+import { RemainingFields } from "./remaining-fields";
+import { MAX_INSTALLMENT_MONTHS } from "@/lib/recurring/remaining";
 import type { TimeInput } from "@/lib/time-input";
 
 export type CategoryOption = { id: string; name: string; type: "income" | "expense" };
@@ -116,10 +118,14 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
   };
 
   const [plan, setPlan] = useState<Plan>("once");
-  const [months, setMonths] = useState(3);
-  const [endMode, setEndMode] = useState<"none" | "date" | "count">("none");
+  // 목록에 없는 개월은 직접 적는다
+  const [monthsText, setMonthsText] = useState("3");
+  const [customMonths, setCustomMonths] = useState(false);
+  const months = Number(monthsText) || 0;
+  const [frequency, setFrequency] = useState("monthly");
+  const [endMode, setEndMode] = useState<"none" | "date" | "count" | "paid" | "balance">("none");
   const effectivePlan: Plan = plan === "installment" && type !== "expense" ? "once" : plan;
-  const perMonth = Math.floor(amount / months);
+  const perMonth = months ? Math.floor(amount / months) : 0;
   const firstMonth = perMonth + (amount - perMonth * months);
 
   const visibleCategories = type === "transfer" ? [] : categories.filter((c) => c.type === type);
@@ -280,25 +286,59 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
         </Field>
         {effectivePlan === "installment" && (
           <Field id="months" label="할부 개월">
-            {amount > 0 && (
+            {amount > 0 && months >= 2 && months <= MAX_INSTALLMENT_MONTHS && (
               <span className="tabular text-xs text-muted">
                 매달 {formatWon(perMonth)}
                 {firstMonth !== perMonth ? ` (첫 달 ${formatWon(firstMonth)})` : ""}
               </span>
             )}
-            <select id="months" name="months" value={months} onChange={(e) => setMonths(Number(e.target.value))} className={FIELD}>
+            {customMonths && (
+              <input
+                name="months"
+                inputMode="numeric"
+                required
+                autoFocus
+                aria-label="개월 수 직접 입력"
+                placeholder={`2~${MAX_INSTALLMENT_MONTHS}`}
+                value={monthsText}
+                onChange={(e) => setMonthsText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                className="tabular h-8 w-16 rounded-lg border border-line bg-surface px-2 text-right outline-none focus:border-accent"
+              />
+            )}
+            <select
+              id="months"
+              name={customMonths ? undefined : "months"}
+              value={customMonths ? "custom" : monthsText}
+              onChange={(e) => {
+                const custom = e.target.value === "custom";
+                setCustomMonths(custom);
+                setMonthsText(custom ? "" : e.target.value);
+              }}
+              className={FIELD}
+            >
               {INSTALLMENT_MONTHS.map((m) => (
                 <option key={m} value={m}>
                   {m}개월
                 </option>
               ))}
+              <option value="custom">직접 입력</option>
             </select>
           </Field>
         )}
         {effectivePlan === "repeat" && (
           <>
             <Field id="frequency" label="반복">
-              <select id="frequency" name="frequency" defaultValue="monthly" className={FIELD}>
+              <select
+                id="frequency"
+                name="frequency"
+                value={frequency}
+                onChange={(e) => {
+                  setFrequency(e.target.value);
+                  // 낸 횟수와 남은 금액으로 계산하는 것은 매달일 때만 쓴다
+                  if (e.target.value !== "monthly" && (endMode === "paid" || endMode === "balance")) setEndMode("none");
+                }}
+                className={FIELD}
+              >
                 {FREQUENCIES.map((f) => (
                   <option key={f.value} value={f.value}>
                     {f.label}
@@ -311,8 +351,15 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
                 <option value="none">계속</option>
                 <option value="date">날짜까지</option>
                 <option value="count">횟수만큼</option>
+                {frequency === "monthly" && <option value="paid">낸 횟수로 계산</option>}
+                {frequency === "monthly" && <option value="balance">남은 금액으로 계산</option>}
               </select>
             </Field>
+            {(endMode === "paid" || endMode === "balance") && (
+              <div className="py-3">
+                <RemainingFields key={endMode} mode={endMode} startDate={occurredOn || todayIso()} amount={amount} />
+              </div>
+            )}
             {endMode === "date" && (
               <Field id="endDate" label="끝나는 날">
                 <input id="endDate" name="endDate" type="date" required className={FIELD} />
@@ -323,6 +370,19 @@ export function TransactionForm({ categories, paymentMethods = [], initial, subm
                 <input id="maxCount" name="maxCount" type="number" inputMode="numeric" min={1} max={600} required defaultValue={12} className={FIELD} />
               </Field>
             )}
+            <Field id="aheadMonths" label="미리 등록">
+              <select id="aheadMonths" name="aheadMonths" defaultValue={3} className={FIELD}>
+                <option value={0}>안 함 (그날 등록)</option>
+                {[1, 2, 3, 6, 12].map((m) => (
+                  <option key={m} value={m}>
+                    {m}개월 치
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="shiftHolidays" label="쉬는 날이면 다음 평일로">
+              <input id="shiftHolidays" name="shiftHolidays" type="checkbox" className="size-5 accent-[var(--accent)]" />
+            </Field>
           </>
         )}
         <Field id="occurredOn" label={effectivePlan === "installment" ? "첫 결제일" : effectivePlan === "repeat" ? "시작일" : "날짜"}>
